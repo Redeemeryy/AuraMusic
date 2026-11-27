@@ -498,6 +498,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun postResolveRequest(trackJson: String, reason: String) {
+        mainHandler.post {
+            if (::webView.isInitialized) {
+                webView.onResume()
+                webView.resumeTimers()
+            }
+            val quoted = JSONObject.quote(trackJson)
+            evaluateJavascript("window.onNativeResolveRequest && window.onNativeResolveRequest($quoted, '$reason');")
+        }
+    }
+
+    fun syncWebPlayback() {
+        mainHandler.post {
+            if (::webView.isInitialized) {
+                webView.onResume()
+                webView.resumeTimers()
+            }
+            evaluateJavascript("window.syncPlaybackFromNative && window.syncPlaybackFromNative();")
+        }
+    }
+
     fun openPluginFilePicker() {
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
             type = "*/*"

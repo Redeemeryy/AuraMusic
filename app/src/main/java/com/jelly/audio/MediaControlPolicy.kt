@@ -61,4 +61,54 @@ internal object MediaControlPolicy {
             else -> PlaybackStateCompat.STATE_PAUSED
         }
     }
+
+    // ---- Autonomous playback (Plan A): the service must keep playing even when
+    // the Activity/WebView controller is gone (lockscreen + OEM background kill). ----
+
+    /** Wake lock held while the next track's direct link is being resolved. */
+    const val RESOLVE_LOCK_TIMEOUT_MS = 90_000L
+
+    /** If the web controller stays silent this long after track end, advance natively. */
+    const val ADVANCE_WATCHDOG_MS = 30_000L
+
+    /** If re-resolution after a playback error stays silent this long, skip natively. */
+    const val ERROR_WATCHDOG_MS = 20_000L
+
+    /** Cap for prepared (pre-resolved) upcoming tracks kept by the service. */
+    const val MAX_PREPARED_TRACKS = 3
+
+    fun nextQueueIndex(mode: String, current: Int, size: Int): Int {
+        if (size <= 0) return -1
+        if (current !in 0 until size) return 0 // unknown position: start at the queue head
+        return when (mode) {
+            "loop" -> current
+            else -> (current + 1) % size // sequence; shuffle picks randomly elsewhere
+        }
+    }
+
+    fun previousQueueIndex(current: Int, size: Int): Int {
+        if (size <= 0) return -1
+        if (current !in 0 until size) return size - 1
+        return (current - 1 + size) % size
+    }
+
+    /** Stable identity for a track ref: "providerId:id". Null when unusable. */
+    fun trackKey(providerId: String?, id: String?): String? {
+        if (id.isNullOrBlank()) return null
+        return "${providerId.orEmpty()}:$id"
+    }
+
+    /**
+     * Whether a prepared track may be consumed as the autonomous next track.
+     * In sequence mode it must match the mirror's expected next entry; shuffle
+     * accepts any prepared candidate; loop replays the current track instead.
+     */
+    fun preparedMatchesNext(mode: String, preparedKey: String?, expectedNextKey: String?): Boolean {
+        if (preparedKey == null) return false
+        return when (mode) {
+            "shuffle" -> true
+            "loop" -> false
+            else -> expectedNextKey != null && preparedKey == expectedNextKey
+        }
+    }
 }

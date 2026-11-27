@@ -1195,6 +1195,19 @@
       localStorage.setItem('jelly_queue_index', String(state.queueIndex));
       localStorage.setItem('jelly_queue_title', state.queueTitle || '当前播放列表');
     } catch (e) {}
+    syncQueueMirror();
+  }
+
+  // Mirror the queue into the native service so it can keep playing autonomously
+  // when this WebView is killed by the system during lockscreen/background playback.
+  function syncQueueMirror() {
+    try {
+      window.AndroidBridge?.setQueueMirror?.(JSON.stringify({
+        mode: state.playMode,
+        index: state.queueIndex,
+        tracks: state.queue || []
+      }));
+    } catch (e) {}
   }
 
   function sameQueueTrack(a, b) {
@@ -1292,6 +1305,47 @@
     playTrack(state.queue[state.queueIndex]);
   }
 
+  // Shared trackInfo payload for AndroidBridge.playMusic / prepareNextTrack.
+  function buildTrackInfo(track, lyricTrackKey, lyricsTimeline) {
+    return {
+      id: track.ref?.id,
+      ref: track.ref,
+      subtitle: track.subtitle,
+      metadata: track.metadata,
+      title: track.title,
+      artist: track.metadata?.artists?.join(' / ') || track.subtitle || '未知歌手',
+      coverUrl: resolveTrackArtwork(track),
+      duration: track.metadata?.durationMs || 0,
+      isFavorite: isFavoritedTrack(track),
+      bluetoothLyrics: window.AuraPreferences.get().bluetoothLyrics,
+      lyricTrackKey,
+      lyricsTimeline: lyricsTimeline || []
+    };
+  }
+
+  // Pre-resolve upcoming direct links so the native service can advance playback
+  // even if this WebView is killed while the screen is off (lockscreen autonomy).
+  async function prefetchUpcomingTracks(requestId, lyricTrackKey) {
+    if (typeof window.AndroidBridge?.prepareNextTrack !== 'function') return;
+    if (state.playMode !== 'sequence' || state.queue.length < 2) return;
+    const startIdx = queueTrackIndex(state.currentTrack);
+    if (startIdx < 0) return;
+    for (let offset = 1; offset <= 2; offset++) {
+      if (playRequestId !== requestId || state.lyricTrackKey !== lyricTrackKey) return;
+      const nextTrack = state.queue[(startIdx + offset) % state.queue.length];
+      if (!nextTrack || sameQueueTrack(nextTrack, state.currentTrack)) continue;
+      try {
+        const resolved = await resolveStreamWithFallback(nextTrack, state.preferredQuality, nextTrack.metadata?.qualities);
+        if (playRequestId !== requestId || state.lyricTrackKey !== lyricTrackKey) return;
+        if (!resolved?.url) continue;
+        const nextKey = JSON.stringify([nextTrack.ref?.providerId || '', nextTrack.ref?.id || nextTrack.title, 'pre', requestId, offset]);
+        window.AndroidBridge.prepareNextTrack(resolved.url, JSON.stringify(buildTrackInfo(nextTrack, nextKey, [])), lyricTrackKey);
+      } catch (e) {
+        return; // prefetch is best-effort; current playback is unaffected
+      }
+    }
+  }
+
   // Play Track
   let playRequestId = 0;
   let resolvingPlayRequestId = 0;
@@ -1384,23 +1438,7 @@
       }
       syncAllQualityBadges();
 
-      const artists = track.metadata?.artists?.join(' / ') || track.subtitle || '未知歌手';
-      const artwork = resolveTrackArtwork(track);
-
-      const trackInfo = {
-        id: track.ref?.id,
-        ref: track.ref,
-        subtitle: track.subtitle,
-        metadata: track.metadata,
-        title: track.title,
-        artist: artists,
-        coverUrl: artwork,
-        duration: track.metadata?.durationMs || 0,
-        isFavorite: isCurrentFav(),
-        bluetoothLyrics: window.AuraPreferences.get().bluetoothLyrics,
-        lyricTrackKey,
-        lyricsTimeline: state.lyrics
-      };
+      const trackInfo = buildTrackInfo(track, lyricTrackKey, state.lyrics);
 
       if (window.AndroidBridge && typeof window.AndroidBridge.playMusic === 'function') {
         window.AndroidBridge.playMusic(resolved.url, JSON.stringify(trackInfo));
@@ -1415,6 +1453,7 @@
       }
 
       nativePlayDispatched = true;
+      prefetchUpcomingTracks(requestId, lyricTrackKey);
       if (pendingNativeTimelineSync && playRequestId === requestId && lyricTrackKey === state.lyricTrackKey && window.AndroidBridge?.setLyricTimeline) {
         pendingNativeTimelineSync = false;
         window.AndroidBridge.setLyricTimeline(lyricTrackKey, JSON.stringify(state.lyrics));
@@ -1651,6 +1690,7 @@
     document.getElementById('settingPlayModeLabel').textContent = { sequence: '列表循环', loop: '单曲循环', shuffle: '随机播放' }[state.playMode];
     document.querySelectorAll('#playModeDialog [data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === state.playMode)));
     updateQueuePlayModeUI();
+    syncQueueMirror();
     if (announce) toast({ sequence: '列表循环', loop: '单曲循环', shuffle: '随机播放' }[state.playMode]);
   }
   function cyclePlayMode() {
@@ -3393,6 +3433,7 @@
   });
 
   window.onNativePlaybackStateChanged = function (isPlaying) {
+    if (isPlaying) consecutiveAutoRecoveries = 0;
     if (!isPlaying && resolvingPlayRequestId > 0) {
       pausedResolveRequestId = resolvingPlayRequestId;
     }
@@ -3433,6 +3474,24 @@
     }
   };
 
+  // The native service asks the web layer to re-resolve a track (e.g. an expired
+  // direct link after a playback error) while it holds a resolve wake lock.
+  let consecutiveAutoRecoveries = 0;
+  window.onNativeResolveRequest = function (trackJsonStr, reason) {
+    let info = null;
+    try { info = JSON.parse(trackJsonStr); } catch (e) { return; }
+    if (consecutiveAutoRecoveries >= 3) {
+      toast('播放恢复失败，已停止自动重试');
+      return;
+    }
+    const track = state.queue.find(t => sameQueueTrack(t, info)) ||
+      (sameQueueTrack(state.currentTrack, info) ? state.currentTrack : null);
+    if (!track) { playNext(); return; }
+    consecutiveAutoRecoveries++;
+    if (reason === 'error') toast('播放中断，正在重新解析…');
+    playTrack(track);
+  };
+
   window.onNativeFavoriteChanged = function (fav) {
     toggleFavoriteCurrentTrack(fav);
   };
@@ -3459,8 +3518,15 @@
         // playMusic is posted to the Android main thread. Until it acknowledges
         // this identity, focus/service callbacks may still describe the old song.
         if (pendingNativeTrackKey) {
-          if (pb?.track?.lyricTrackKey !== pendingNativeTrackKey) return;
-          pendingNativeTrackKey = null;
+          if (pb?.track?.lyricTrackKey === pendingNativeTrackKey) {
+            pendingNativeTrackKey = null;
+          } else if (pb?.isPlaying && pendingQueuePlayback && sameQueueTrack(pendingQueuePlayback.track, pb.track)) {
+            // The service already started the song we were resolving (autonomous
+            // advance); adopt its identity instead of waiting for our own ack.
+            pendingNativeTrackKey = null;
+          } else {
+            return;
+          }
         }
         if (pb && pb.track) {
           const trackChanged = !state.currentTrack ||
@@ -3468,6 +3534,12 @@
             state.currentTrack.ref?.providerId !== pb.track.ref?.providerId ||
             state.lyricTrackKey !== pb.track.lyricTrackKey;
           if (trackChanged) {
+            // Native advanced autonomously (or restored a session): cancel any
+            // in-flight web resolution so it cannot override the adopted track.
+            ++playRequestId;
+            resolvingPlayRequestId = 0;
+            pendingNativeTrackKey = null;
+            pendingQueuePlayback = null;
             ++lyricRequestId;
             state.queueIndex = queueTrackIndex(pb.track);
             state.currentTrack = state.queue[state.queueIndex] ||
@@ -3497,6 +3569,7 @@
             saveQueueToStorage();
             localStorage.setItem('jelly_current_track', JSON.stringify(state.currentTrack));
             if (!el.queueOverlay.classList.contains('translate-y-full')) renderQueueList();
+            prefetchUpcomingTracks(playRequestId, pb.track.lyricTrackKey);
           } else if (state.currentTrack && state.lyrics.length === 0 && lyricsLoadState === 'idle') {
             ensureCurrentTrackLyrics();
           }

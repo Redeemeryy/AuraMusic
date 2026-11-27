@@ -55,6 +55,7 @@ class MusicService : MediaBrowserServiceCompat() {
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSessionCompat? = null
     private val scope = CoroutineScope(Dispatchers.Main)
+    private val mainHandler = android.os.Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var isForegroundServiceStarted = false
@@ -65,28 +66,74 @@ class MusicService : MediaBrowserServiceCompat() {
     private var usesNativeLyricTimeline = false
     val bluetoothLyricsEnabled: Boolean get() = playbackLyrics.enabled
 
+    // ---- Autonomous playback state (survives Activity/WebView death) ----
+    private data class PreparedTrack(val url: String, val trackJson: String, val key: String)
+    private val preparedTracks = ArrayDeque<PreparedTrack>()
+    private val urlCache = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 24
+    }
+    private var queueMirrorJson: String? = null
+    private var currentLyricTrackKey: String = ""
+    private var pendingWebAdvance = false
+    private val webControllerAvailable: Boolean
+        get() = MainActivity.instance != null && onTrackCompletedListener != null
+
+    private val advanceWatchdog = Runnable {
+        if (pendingWebAdvance && !isPlaying && !isPlayDesired) {
+            pendingWebAdvance = false
+            android.util.Log.w("JellyAudio", "Web controller silent; advancing autonomously")
+            if (!playAutonomousNext()) releaseLocks()
+        }
+    }
+
+    private fun scheduleWatchdog(delayMs: Long) {
+        mainHandler.removeCallbacks(advanceWatchdog)
+        mainHandler.postDelayed(advanceWatchdog, delayMs)
+    }
+
+    private fun cancelWatchdog() {
+        pendingWebAdvance = false
+        mainHandler.removeCallbacks(advanceWatchdog)
+    }
+
+    private fun ensureLocksCreated() {
+        if (wakeLock == null) {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "JellyAudio:PlaybackWakeLock")
+            wakeLock?.setReferenceCounted(false)
+        }
+        if (wifiLock == null) {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            // Use standard WIFI_MODE_FULL instead of deprecated high-perf mode to prevent Wi-Fi modem thermal heating
+            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL, "JellyAudio:WifiLock")
+            wifiLock?.setReferenceCounted(false)
+        }
+    }
+
     private fun acquireLocks() {
         try {
-            if (wakeLock == null) {
-                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "JellyAudio:PlaybackWakeLock")
-                wakeLock?.setReferenceCounted(false)
-            }
-            if (wakeLock?.isHeld != true) {
-                // Acquire with a 2-hour safety timeout instead of locking CPU indefinitely
-                wakeLock?.acquire(2 * 3600 * 1000L)
-            }
-            if (wifiLock == null) {
-                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                // Use standard WIFI_MODE_FULL instead of deprecated high-perf mode to prevent Wi-Fi modem thermal heating
-                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL, "JellyAudio:WifiLock")
-                wifiLock?.setReferenceCounted(false)
-            }
+            ensureLocksCreated()
+            // Always re-acquire so the safety timeout is refreshed: a resolve-phase
+            // lock (90s) must not expire in the middle of a long playback session.
+            wakeLock?.acquire(2 * 3600 * 1000L)
             if (wifiLock?.isHeld != true) {
                 wifiLock?.acquire()
             }
         } catch (e: Exception) {
             android.util.Log.w("JellyAudio", "Failed to acquire wake/wifi locks: ${e.message}")
+        }
+    }
+
+    /** Keep CPU + Wi-Fi awake while the next track's direct link is being resolved. */
+    private fun acquireResolveLock() {
+        try {
+            ensureLocksCreated()
+            wakeLock?.acquire(MediaControlPolicy.RESOLVE_LOCK_TIMEOUT_MS)
+            if (wifiLock?.isHeld != true) {
+                wifiLock?.acquire()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("JellyAudio", "Failed to acquire resolve lock: ${e.message}")
         }
     }
 
@@ -270,6 +317,7 @@ class MusicService : MediaBrowserServiceCompat() {
                         if (this@MusicService.isPlaying != playing) {
                             this@MusicService.isPlaying = playing
                             if (playing) {
+                                cancelWatchdog()
                                 acquireLocks()
                             } else {
                                 releaseLocks()
@@ -308,9 +356,17 @@ class MusicService : MediaBrowserServiceCompat() {
                                 this@MusicService.isPlayDesired = false
                                 refreshMetadata()
                                 updateMediaSessionState(PlaybackStateCompat.STATE_PAUSED, currentDuration.toLong())
-                                acquireTransientLock(18_000L)
                                 onStateChangedListener?.invoke(false)
-                                onTrackCompletedListener?.invoke()
+                                if (webControllerAvailable) {
+                                    // Web controller drives the queue; keep CPU/Wi-Fi awake for
+                                    // its resolution and backstop it with a native watchdog.
+                                    pendingWebAdvance = true
+                                    acquireResolveLock()
+                                    onTrackCompletedListener?.invoke()
+                                    scheduleWatchdog(MediaControlPolicy.ADVANCE_WATCHDOG_MS)
+                                } else if (!playAutonomousNext()) {
+                                    releaseLocks()
+                                }
                             }
                             else -> {}
                         }
@@ -321,8 +377,17 @@ class MusicService : MediaBrowserServiceCompat() {
                         this@MusicService.isPlaying = false
                         this@MusicService.isPlayDesired = false
                         refreshMetadata()
-                        releaseLocks()
                         onStateChangedListener?.invoke(false)
+                        if (webControllerAvailable) {
+                            // Direct links from music sources expire; ask the web layer to
+                            // re-resolve the current track instead of stopping silently.
+                            pendingWebAdvance = true
+                            acquireResolveLock()
+                            currentTrackJson?.let { MainActivity.instance?.postResolveRequest(it, "error") }
+                            scheduleWatchdog(MediaControlPolicy.ERROR_WATCHDOG_MS)
+                        } else if (!playAutonomousNext()) {
+                            releaseLocks()
+                        }
                     }
                 })
             }
@@ -346,19 +411,6 @@ class MusicService : MediaBrowserServiceCompat() {
         }
     }
 
-    private fun acquireTransientLock(timeoutMs: Long = 18_000L) {
-        try {
-            if (wakeLock == null) {
-                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "JellyAudio:PlaybackWakeLock")
-                wakeLock?.setReferenceCounted(false)
-            }
-            wakeLock?.acquire(timeoutMs)
-        } catch (e: Exception) {
-            android.util.Log.w("JellyAudio", "Failed to acquire transient wake lock: ${e.message}")
-        }
-    }
-
     private fun ensureForegroundForControlAction(action: String?) {
         if (!isForegroundServiceStarted && action in listOf(
                 ACTION_PLAY, ACTION_PAUSE, ACTION_NEXT, ACTION_PREV, ACTION_FAV, ACTION_LYRIC, Intent.ACTION_MEDIA_BUTTON
@@ -370,8 +422,28 @@ class MusicService : MediaBrowserServiceCompat() {
 
     private fun skipFromSystem(action: String) {
         isPlayDesired = true
-        acquireTransientLock(18_000L)
-        MainActivity.instance?.postMediaEvent(action)
+        acquireResolveLock()
+        val activity = MainActivity.instance
+        if (activity != null) {
+            activity.postMediaEvent(action)
+            return
+        }
+        // Activity/WebView is gone (lockscreen + OEM background kill): skip natively
+        // using the queue mirror and pre-resolved/cached direct links.
+        when (action) {
+            "next" -> if (!playAutonomousNext()) { isPlayDesired = false; releaseLocks() }
+            "prev" -> if (!playCachedRelative(previous = true)) { isPlayDesired = false; releaseLocks() }
+            "toggle" -> {
+                val url = trackKeyOf(currentTrackJson?.let { runCatching { JSONObject(it) }.getOrNull() })?.let { urlCache[it] }
+                val track = currentTrackJson
+                if (url != null && track != null) {
+                    play(url, track, fromWeb = false)
+                } else {
+                    isPlayDesired = false
+                    releaseLocks()
+                }
+            }
+        }
     }
 
     private fun handleMediaKeyEvent(event: android.view.KeyEvent?): Boolean {
@@ -567,7 +639,14 @@ class MusicService : MediaBrowserServiceCompat() {
         return builder.build()
     }
 
-    fun play(url: String, trackInfoJson: String) {
+    fun play(url: String, trackInfoJson: String, fromWeb: Boolean = true) {
+        cancelWatchdog()
+        if (fromWeb) {
+            // The web controller picked a track itself; previously prepared
+            // candidates may no longer match the upcoming queue order.
+            preparedTracks.clear()
+        }
+        trackKeyOf(runCatching { JSONObject(trackInfoJson) }.getOrNull())?.let { urlCache[it] = url }
         currentTrackJson = trackInfoJson
         val json = try { JSONObject(trackInfoJson) } catch (e: Exception) { JSONObject() }
         val title = json.optString("title", "未知曲目")
@@ -591,6 +670,7 @@ class MusicService : MediaBrowserServiceCompat() {
         lastLyricLine = ""
         usesNativeLyricTimeline = json.has("lyricTrackKey")
         val lyricTrackKey = json.optString("lyricTrackKey", currentTrackId)
+        currentLyricTrackKey = lyricTrackKey
         playbackLyrics.startTrack(lyricTrackKey)
         if (json.has("bluetoothLyrics")) setBluetoothLyricsEnabled(json.optBoolean("bluetoothLyrics", false))
         playbackLyrics.replaceTimeline(lyricTrackKey, parseLyricTimeline(json.optJSONArray("lyricsTimeline")))
@@ -616,6 +696,147 @@ class MusicService : MediaBrowserServiceCompat() {
         }
 
         updateNotification(title, artist, coverUrl, true)
+    }
+
+    // ---- Queue mirror & autonomous playback (Plan A) ----
+
+    fun setQueueMirror(json: String) {
+        queueMirrorJson = json
+    }
+
+    fun prepareNextTrack(url: String, trackJson: String, forLyricTrackKey: String) {
+        // Reject stale prefetches from a previous song's resolution race.
+        if (currentLyricTrackKey.isEmpty() || forLyricTrackKey != currentLyricTrackKey) return
+        val info = runCatching { JSONObject(trackJson) }.getOrNull() ?: return
+        val key = trackKeyOf(info) ?: return
+        urlCache[key] = url
+        if (preparedTracks.any { it.key == key }) return
+        if (preparedTracks.size >= MediaControlPolicy.MAX_PREPARED_TRACKS) preparedTracks.removeLast()
+        preparedTracks.addLast(PreparedTrack(url, trackJson, key))
+    }
+
+    private fun mirror(): JSONObject? = queueMirrorJson?.let { runCatching { JSONObject(it) }.getOrNull() }
+    private fun mirrorMode(): String = mirror()?.optString("mode", "sequence") ?: "sequence"
+    private fun mirrorTracks(): JSONArray? = mirror()?.optJSONArray("tracks")?.takeIf { it.length() > 0 }
+    private fun mirrorIndex(): Int = mirror()?.optInt("index", -1) ?: -1
+
+    private fun trackKeyOf(info: JSONObject?): String? {
+        if (info == null) return null
+        val ref = info.optJSONObject("ref")
+        val id = ref?.optString("id")?.ifEmpty { null } ?: info.optString("id").ifEmpty { null }
+        val provider = ref?.optString("providerId")?.ifEmpty { null } ?: info.optString("source").ifEmpty { null }
+        return MediaControlPolicy.trackKey(provider, id)
+    }
+
+    private fun advanceMirrorTo(key: String) {
+        val m = mirror() ?: return
+        val tracks = m.optJSONArray("tracks") ?: return
+        for (i in 0 until tracks.length()) {
+            if (trackKeyOf(tracks.optJSONObject(i)) == key) {
+                m.put("index", i)
+                queueMirrorJson = m.toString()
+                return
+            }
+        }
+    }
+
+    private fun expectedNextKey(): String? {
+        val tracks = mirrorTracks() ?: return null
+        val mode = mirrorMode()
+        if (mode == "shuffle") return null
+        val idx = MediaControlPolicy.nextQueueIndex(mode, mirrorIndex(), tracks.length())
+        return trackKeyOf(tracks.optJSONObject(idx))
+    }
+
+    /** Advance playback without the web controller. Returns false when nothing is playable. */
+    private fun playAutonomousNext(): Boolean {
+        cancelWatchdog()
+        val mode = mirrorMode()
+        if (mode == "loop" && hasTrack() && player != null) {
+            isPlayDesired = true
+            acquireLocks()
+            player?.seekTo(0)
+            player?.play()
+            updateMediaSessionState(PlaybackStateCompat.STATE_PLAYING, 0)
+            postNotification(currentSongTitle, currentArtistName, currentCoverBitmap, true)
+            return true
+        }
+        val expected = expectedNextKey()
+        while (preparedTracks.isNotEmpty()) {
+            val candidate = preparedTracks.removeFirst()
+            if (MediaControlPolicy.preparedMatchesNext(mode, candidate.key, expected)) {
+                android.util.Log.i("JellyAudio", "Autonomous advance to prepared track ${candidate.key}")
+                play(candidate.url, candidate.trackJson, fromWeb = false)
+                advanceMirrorTo(candidate.key)
+                notifyWebTrackAdopted()
+                return true
+            }
+        }
+        return playCachedRelative(previous = false)
+    }
+
+    private fun playCachedRelative(previous: Boolean): Boolean {
+        val tracks = mirrorTracks() ?: return false
+        val mode = mirrorMode()
+        val current = mirrorIndex()
+        val targetIdx = when {
+            previous -> MediaControlPolicy.previousQueueIndex(current, tracks.length())
+            mode == "shuffle" -> {
+                val candidates = (0 until tracks.length()).filter { it != current }
+                if (candidates.isEmpty()) return false
+                candidates.random()
+            }
+            else -> MediaControlPolicy.nextQueueIndex(mode, current, tracks.length())
+        }
+        val track = tracks.optJSONObject(targetIdx) ?: return false
+        val key = trackKeyOf(track) ?: return false
+        val url = urlCache[key] ?: return false
+        android.util.Log.i("JellyAudio", "Autonomous advance to cached track $key")
+        play(url, buildTrackInfoFromWebTrack(track), fromWeb = false)
+        advanceMirrorTo(key)
+        notifyWebTrackAdopted()
+        return true
+    }
+
+    private fun notifyWebTrackAdopted() {
+        MainActivity.instance?.syncWebPlayback()
+    }
+
+    /** Build the play() trackInfo payload from a raw web queue track object. */
+    private fun buildTrackInfoFromWebTrack(track: JSONObject): String {
+        val ref = track.optJSONObject("ref")
+        val metadata = track.optJSONObject("metadata")
+        val artists = metadata?.optJSONArray("artists")
+        val artist = if (artists != null && artists.length() > 0) {
+            (0 until artists.length()).joinToString(" / ") { artists.optString(it) }
+        } else {
+            track.optString("subtitle").ifEmpty { "未知歌手" }
+        }
+        var cover = listOf(
+            metadata?.optString("artworkUrl"), track.optString("artworkUrl"),
+            track.optJSONObject("song")?.optString("img"),
+            track.optJSONObject("data")?.optJSONObject("song")?.optString("img"),
+            track.optJSONObject("data")?.optString("album_img"),
+            track.optJSONObject("raw")?.optString("img"), track.optJSONObject("raw")?.optString("pic")
+        ).firstOrNull { !it.isNullOrBlank() } ?: ""
+        if (cover.startsWith("http://")) cover = "https://" + cover.removePrefix("http://")
+        val lyricKey = JSONArray()
+            .put(ref?.optString("providerId") ?: "")
+            .put(ref?.optString("id")?.ifEmpty { null } ?: track.optString("title"))
+            .put("native-${SystemClock.elapsedRealtime()}")
+            .toString()
+        return JSONObject().apply {
+            put("id", ref?.optString("id") ?: track.optString("id"))
+            if (ref != null) put("ref", ref)
+            put("title", track.optString("title", "未知曲目"))
+            put("subtitle", track.optString("subtitle"))
+            put("artist", artist)
+            put("coverUrl", cover)
+            put("duration", metadata?.optInt("durationMs") ?: 0)
+            if (metadata != null) put("metadata", metadata)
+            put("lyricTrackKey", lyricKey)
+            put("bluetoothLyrics", playbackLyrics.enabled)
+        }.toString()
     }
 
     fun updateFavoriteState(isFav: Boolean) {
@@ -716,6 +937,7 @@ class MusicService : MediaBrowserServiceCompat() {
     }
 
     fun pause() {
+        cancelWatchdog()
         isPlayDesired = false
         player?.pause()
         this.isPlaying = false
@@ -737,6 +959,7 @@ class MusicService : MediaBrowserServiceCompat() {
             return
         }
         isPlayDesired = true
+        cancelWatchdog()
         if (p.playbackState == Player.STATE_ENDED) {
             p.seekTo(0)
         }
@@ -763,6 +986,8 @@ class MusicService : MediaBrowserServiceCompat() {
     }
 
     private fun stopPlayback() {
+        cancelWatchdog()
+        preparedTracks.clear()
         artworkGeneration++
         isPlayDesired = false
         player?.stop()
@@ -951,6 +1176,7 @@ class MusicService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         artworkGeneration++
+        mainHandler.removeCallbacksAndMessages(null)
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         releaseLocks()
         player?.release()
