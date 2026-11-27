@@ -819,7 +819,7 @@
           artworkUrl: pl.playlist?.artworkUrl || pl.artworkUrl,
           trackCount: pl.playlist?.trackCount
         })))
-        : items.map(track => createTrackItem(track, () => playSearchedTrack(track)));
+        : items.map(track => createTrackItem(track, () => playSearchedTrack(track), { rowActions: true }));
       resultList.replaceChildren(...rows);
     } catch (err) {
       if (generation !== searchGeneration) return;
@@ -989,6 +989,8 @@
     const fallbackArtwork = createFallbackCover(track.title, artists);
     const sourceName = track.ref?.providerId?.toUpperCase() || 'TX';
     const showFavBtn = options.showFavBtn === true;
+    const rowActions = options.rowActions === true;
+    const favNow = rowActions && isFavoritedTrack(track);
 
     div.innerHTML = `
       <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -1011,6 +1013,13 @@
           <button class="btn-item-unfav w-8 h-8 rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 active:scale-90" title="取消收藏">
             <span class="material-symbols-outlined text-[20px] text-red-500 fill-1">favorite</span>
           </button>
+        ` : rowActions ? `
+          <button class="btn-item-fav w-8 h-8 rounded-full flex items-center justify-center active:scale-90 ${favNow ? 'text-red-500' : 'text-outline'}" title="${favNow ? '取消收藏' : '收藏'}">
+            <span class="material-symbols-outlined text-[20px] ${favNow ? 'fill-1' : ''}">${favNow ? 'favorite' : 'favorite_border'}</span>
+          </button>
+          <button class="btn-item-next w-8 h-8 rounded-full flex items-center justify-center text-primary active:scale-90" title="下一首播放">
+            <span class="material-symbols-outlined text-[20px]">queue_music</span>
+          </button>
         ` : `
           <span class="text-[10px] font-bold text-outline uppercase">${sourceName}</span>
         `}
@@ -1028,6 +1037,25 @@
           toggleFavoriteTrack(track, false);
         });
       }
+    }
+
+    if (rowActions) {
+      const favBtn = div.querySelector('.btn-item-fav');
+      favBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFavoriteTrack(track);
+        const fav = isFavoritedTrack(track);
+        const icon = favBtn.querySelector('.material-symbols-outlined');
+        icon.textContent = fav ? 'favorite' : 'favorite_border';
+        icon.classList.toggle('fill-1', fav);
+        favBtn.classList.toggle('text-red-500', fav);
+        favBtn.classList.toggle('text-outline', !fav);
+        favBtn.title = fav ? '取消收藏' : '收藏';
+      });
+      div.querySelector('.btn-item-next')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        playNextInQueue(track);
+      });
     }
 
     div.addEventListener('click', onClick);
@@ -1645,6 +1673,32 @@
     playTrack(state.queue[nextIdx]);
   }
 
+  // Insert a track right after the current one ("play next"), moving it if already queued.
+  function playNextInQueue(track) {
+    if (!track) return;
+    if (!state.queue.length) {
+      state.queue = [track];
+      state.queueIndex = 0;
+      saveQueueToStorage();
+      toast('已加入播放队列');
+      return;
+    }
+    const current = (state.currentTrack && state.queue.some(t => sameQueueTrack(t, state.currentTrack)))
+      ? state.currentTrack
+      : (state.queue[state.queueIndex] || state.queue[0]);
+    if (sameQueueTrack(current, track)) { toast('这首歌正在播放'); return; }
+    const existing = state.queue.findIndex(t => sameQueueTrack(t, track));
+    if (existing >= 0) state.queue.splice(existing, 1);
+    const curIdx = state.queue.findIndex(t => sameQueueTrack(t, current));
+    const insertAt = curIdx >= 0 ? curIdx + 1 : Math.min(state.queueIndex + 1, state.queue.length);
+    state.queue.splice(insertAt, 0, track);
+    state.queueIndex = curIdx >= 0 ? curIdx : Math.min(state.queueIndex, state.queue.length - 1);
+    saveQueueToStorage();
+    if (el.queueOverlay && !el.queueOverlay.classList.contains('translate-y-full')) renderQueueList();
+    toast('将在下一首播放');
+  }
+  window.playNextInQueue = playNextInQueue;
+
   // Prev Track
   function playPrev() {
     if (state.queue.length === 0) return;
@@ -1897,7 +1951,7 @@
           fragment.appendChild(createTrackItem(track, () => {
             setQueue(currentPlaylistTracks, idx, info.title || '精选歌单');
             playTrack(track);
-          }));
+          }, { rowActions: true }));
         }
       });
       el.plDetailTracksList.appendChild(fragment);
@@ -6204,59 +6258,83 @@
     // 1. Load personalized daily recommendations (30 tracks)
     generateDailyRecommendations();
 
+    // Sections load in parallel: one slow source must never block the other half
+    // of the page, and a failed section shows a retry instead of a dead skeleton.
+    const showSectionRetry = (container, label) => {
+      if (!container) return;
+      container.innerHTML = '';
+      const retry = document.createElement('button');
+      retry.className = 'empty-state w-full text-center cursor-pointer';
+      retry.textContent = `${label}加载失败，点击重试`;
+      retry.addEventListener('click', () => loadDiscoverContent());
+      container.appendChild(retry);
+    };
+
     // 2. Load hot ranking songs
-    try {
-      const res = await window.MusicAPI.search('热门', 'tx', 1, 8);
-      if (res && res.items && el.discoverRankList) {
-        el.discoverRankList.innerHTML = '';
-        res.items.slice(0, 5).forEach((track, idx) => {
-          const div = document.createElement('div');
-          div.className = 'discover-track rank-track active-squish';
-          div.setAttribute('role', 'button');
-          div.tabIndex = 0;
-          div.setAttribute('aria-label', '播放 ' + track.title);
-          div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); div.click(); } });
-          const artists = track.metadata?.artists?.join(' / ') || track.subtitle || '未知歌手';
-          const artwork = resolveTrackArtwork(track);
-          const fallback = createFallbackCover(track.title, artists);
-          div.innerHTML = `
-            <span class="discover-rank">${String(idx + 1).padStart(2,'0')}</span>
-            <img class="discover-track-cover" src="${escapeHtml(artwork)}" alt="" onerror="this.onerror=null;this.src='${fallback}'" />
-            <div class="discover-track-copy"><strong>${escapeHtml(track.title)}</strong><span>${escapeHtml(artists)}</span></div>
-            <span class="material-symbols-outlined discover-track-play" aria-hidden="true">play_arrow</span>
-          `;
-          div.addEventListener('click', () => {
-            setQueue(res.items, idx, '全网热歌榜单');
-            playTrack(track);
+    const loadRanks = async () => {
+      try {
+        const res = await window.MusicAPI.search('热门', 'tx', 1, 8);
+        if (res && res.items && res.items.length > 0 && el.discoverRankList) {
+          el.discoverRankList.innerHTML = '';
+          res.items.slice(0, 5).forEach((track, idx) => {
+            const div = document.createElement('div');
+            div.className = 'discover-track rank-track active-squish';
+            div.setAttribute('role', 'button');
+            div.tabIndex = 0;
+            div.setAttribute('aria-label', '播放 ' + track.title);
+            div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); div.click(); } });
+            const artists = track.metadata?.artists?.join(' / ') || track.subtitle || '未知歌手';
+            const artwork = resolveTrackArtwork(track);
+            const fallback = createFallbackCover(track.title, artists);
+            div.innerHTML = `
+              <span class="discover-rank">${String(idx + 1).padStart(2,'0')}</span>
+              <img class="discover-track-cover" src="${escapeHtml(artwork)}" alt="" onerror="this.onerror=null;this.src='${fallback}'" />
+              <div class="discover-track-copy"><strong>${escapeHtml(track.title)}</strong><span>${escapeHtml(artists)}</span></div>
+              <span class="material-symbols-outlined discover-track-play" aria-hidden="true">play_arrow</span>
+            `;
+            div.addEventListener('click', () => {
+              setQueue(res.items, idx, '全网热歌榜单');
+              playTrack(track);
+            });
+            el.discoverRankList.appendChild(div);
           });
-          el.discoverRankList.appendChild(div);
-        });
+        } else {
+          showSectionRetry(el.discoverRankList, '热门歌曲');
+        }
+      } catch (e) {
+        console.error('Discover error:', e);
+        showSectionRetry(el.discoverRankList, '热门歌曲');
       }
-    } catch (e) {
-      console.error('Discover error:', e);
-    }
+    };
 
     // 3. Load Discover Playlists
-    try {
-      const plRes = await window.MusicAPI.getPlaylists('tx', 1, 6);
-      const plItems = plRes?.items || [];
-      if (plItems.length > 0 && el.discoverPlaylists) {
-        el.discoverPlaylists.innerHTML = '';
-        plItems.slice(0, 6).forEach(pl => {
-          const card = createPlaylistCard(pl, () => {
-            openPlaylistDetail(pl.ref, {
-              title: pl.title,
-              author: pl.subtitle || pl.playlist?.author || '精选推荐',
-              artworkUrl: pl.playlist?.artworkUrl || pl.artworkUrl,
-              trackCount: pl.playlist?.trackCount
+    const loadPlaylists = async () => {
+      try {
+        const plRes = await window.MusicAPI.getPlaylists('tx', 1, 6);
+        const plItems = plRes?.items || [];
+        if (plItems.length > 0 && el.discoverPlaylists) {
+          el.discoverPlaylists.innerHTML = '';
+          plItems.slice(0, 6).forEach(pl => {
+            const card = createPlaylistCard(pl, () => {
+              openPlaylistDetail(pl.ref, {
+                title: pl.title,
+                author: pl.subtitle || pl.playlist?.author || '精选推荐',
+                artworkUrl: pl.playlist?.artworkUrl || pl.artworkUrl,
+                trackCount: pl.playlist?.trackCount
+              });
             });
+            el.discoverPlaylists.appendChild(card);
           });
-          el.discoverPlaylists.appendChild(card);
-        });
+        } else {
+          showSectionRetry(el.discoverPlaylists, '推荐歌单');
+        }
+      } catch (e) {
+        console.error('Discover playlists error:', e);
+        showSectionRetry(el.discoverPlaylists, '推荐歌单');
       }
-    } catch (e) {
-      console.error('Discover playlists error:', e);
-    }
+    };
+
+    await Promise.allSettled([loadRanks(), loadPlaylists()]);
   }
   window.loadDiscoverContent = loadDiscoverContent;
   document.getElementById('btnRefreshRanks').addEventListener('click', async e => {
