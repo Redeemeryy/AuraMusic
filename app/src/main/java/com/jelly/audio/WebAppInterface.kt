@@ -103,6 +103,16 @@ class WebAppInterface(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setSystemTheme(isDark: Boolean) {
+        activity.applySystemTheme(isDark)
+    }
+
+    @JavascriptInterface
+    fun isSystemDarkTheme(): Boolean {
+        return activity.isSystemNightMode()
+    }
+
+    @JavascriptInterface
     fun updateCurrentLyric(lyric: String) {
         mainHandler.post {
             activity.musicService?.updateCurrentLyric(lyric)

@@ -14,12 +14,24 @@ test('invalid saved preferences recover without touching the library', () => {
 test('mode and accessibility choices survive a new session', () => {
   const s = storage();
   createPreferences(s).set({ playMode: 'shuffle', reduceMotion: true, reduceTransparency: true });
-  assert.deepEqual(createPreferences(s).get(), { playMode: 'shuffle', reduceMotion: true, reduceTransparency: true, bluetoothLyrics: false });
+  assert.deepEqual(createPreferences(s).get(), {
+    playMode: 'shuffle',
+    reduceMotion: true,
+    reduceTransparency: true,
+    bluetoothLyrics: false,
+    themeMode: 'system'
+  });
 });
 test('unknown modes and incorrectly typed flags cannot enter app state', () => {
   const p = createPreferences(storage());
-  p.set({ playMode: 'bad', reduceMotion: 'false', reduceTransparency: 1 });
-  assert.deepEqual(p.get(), { playMode: 'sequence', reduceMotion: false, reduceTransparency: false, bluetoothLyrics: false });
+  p.set({ playMode: 'bad', reduceMotion: 'false', reduceTransparency: 1, themeMode: 'neon' });
+  assert.deepEqual(p.get(), {
+    playMode: 'sequence',
+    reduceMotion: false,
+    reduceTransparency: false,
+    bluetoothLyrics: false,
+    themeMode: 'system'
+  });
 });
 test('history removal preserves plugin, favorites and queue', () => {
   const s = storage({ jelly_history: '[1]', jelly_favs: '[2]', jelly_queue: '[3]', jelly_custom_plugin_code: 'code' });
@@ -44,4 +56,21 @@ test('Bluetooth lyric choice defaults off, persists independently, and rejects s
   p.set({ bluetoothLyrics: 'true' });
   assert.equal(p.get().bluetoothLyrics, false);
   assert.equal(s.getItem('jelly_favs'), '[1]');
+});
+
+test('themeMode defaults to system, persists across sessions, and resolves effective theme', () => {
+  const { resolveEffectiveTheme } = require('../app/src/main/assets/web/preferences.js');
+  const s = storage();
+  const p = createPreferences(s);
+  assert.equal(p.get().themeMode, 'system');
+  p.set({ themeMode: 'dark' });
+  assert.equal(createPreferences(s).get().themeMode, 'dark');
+  p.set({ themeMode: 'light' });
+  assert.equal(createPreferences(s).get().themeMode, 'light');
+  p.set({ themeMode: 'invalid' });
+  assert.equal(p.get().themeMode, 'system');
+  assert.equal(resolveEffectiveTheme('system', true), 'dark');
+  assert.equal(resolveEffectiveTheme('system', false), 'light');
+  assert.equal(resolveEffectiveTheme('dark', false), 'dark');
+  assert.equal(resolveEffectiveTheme('light', true), 'light');
 });

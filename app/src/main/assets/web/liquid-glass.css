@@ -493,6 +493,43 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 12px rgba(0, 91, 192, 0.28) !important;
 }
 
+#view-settings .setting-row.setting-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  cursor: default;
+}
+
+.theme-segmented-control {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.theme-segmented-control .theme-mode-btn {
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #475569;
+  border: 1px solid transparent;
+  transition: background 200ms var(--glass-motion-ease), color 180ms ease, box-shadow 200ms ease, border-color 180ms ease;
+}
+
+.theme-segmented-control .theme-mode-btn[aria-pressed="true"] {
+  background: linear-gradient(148deg, #0a84ff 0%, #005bc0 100%);
+  color: #ffffff;
+  font-weight: 700;
+  border-color: rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 12px rgba(0, 91, 192, 0.24);
+}
+
 #view-settings #btnCheckAppUpdate {
   background: linear-gradient(150deg, rgba(0, 122, 255, 0.90), rgba(0, 91, 192, 0.95));
   color: #ffffff;

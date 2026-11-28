@@ -3,22 +3,22 @@ module.exports = {
       theme: {
         extend: {
           colors: {
-            "primary": "#0058bc",
-            "primary-container": "#0070eb",
-            "on-primary": "#ffffff",
-            "secondary": "#006a65",
-            "secondary-container": "#5df6ec",
-            "tertiary": "#8a2bb9",
-            "tertiary-container": "#a649d5",
-            "surface": "#fbf9fc",
-            "surface-container-lowest": "#ffffff",
-            "surface-container-low": "#f5f3f6",
-            "surface-container": "#efedf0",
-            "surface-container-high": "#e9e7eb",
-            "on-surface": "#1b1b1e",
-            "on-surface-variant": "#414755",
-            "outline": "#717786",
-            "outline-variant": "#c1c6d7"
+            "primary": "rgb(var(--primary-rgb) / <alpha-value>)",
+            "primary-container": "rgb(var(--primary-container-rgb) / <alpha-value>)",
+            "on-primary": "rgb(var(--on-primary-rgb) / <alpha-value>)",
+            "secondary": "rgb(var(--secondary-rgb) / <alpha-value>)",
+            "secondary-container": "rgb(var(--secondary-container-rgb) / <alpha-value>)",
+            "tertiary": "rgb(var(--tertiary-rgb) / <alpha-value>)",
+            "tertiary-container": "rgb(var(--tertiary-container-rgb) / <alpha-value>)",
+            "surface": "rgb(var(--surface-rgb) / <alpha-value>)",
+            "surface-container-lowest": "rgb(var(--surface-container-lowest-rgb) / <alpha-value>)",
+            "surface-container-low": "rgb(var(--surface-container-low-rgb) / <alpha-value>)",
+            "surface-container": "rgb(var(--surface-container-rgb) / <alpha-value>)",
+            "surface-container-high": "rgb(var(--surface-container-high-rgb) / <alpha-value>)",
+            "on-surface": "rgb(var(--on-surface-rgb) / <alpha-value>)",
+            "on-surface-variant": "rgb(var(--on-surface-variant-rgb) / <alpha-value>)",
+            "outline": "rgb(var(--outline-rgb) / <alpha-value>)",
+            "outline-variant": "rgb(var(--outline-variant-rgb) / <alpha-value>)"
           }
         }
       }

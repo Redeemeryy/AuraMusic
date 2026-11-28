@@ -175,9 +175,11 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
 
+        val initialDark = isSystemNightMode()
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.isAppearanceLightStatusBars = true
-        insetsController.isAppearanceLightNavigationBars = true
+        insetsController.isAppearanceLightStatusBars = !initialDark
+        insetsController.isAppearanceLightNavigationBars = !initialDark
+        window.decorView.setBackgroundColor(if (initialDark) Color.parseColor("#09111F") else Color.parseColor("#F5F8FD"))
 
         WebView.setWebContentsDebuggingEnabled(
             (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -241,7 +243,11 @@ class MainActivity : AppCompatActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     offscreenPreRaster = true
                 }
+                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
+                    androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(this, false)
+                }
             }
+            setBackgroundColor(if (initialDark) Color.parseColor("#09111F") else Color.parseColor("#F5F8FD"))
 
             webChromeClient = object : WebChromeClient() {
                 override fun onShowFileChooser(
@@ -303,6 +309,7 @@ class MainActivity : AppCompatActivity() {
                     if (!isTrustedPage(url) || isMigratingLegacyPage()) return
                     // The file origin is migration-only and must never remain on the Back stack.
                     if (currentLocalDocument == STABLE_WEB_URL) webView.clearHistory()
+                    evaluateJavascript("window.onNativeSystemThemeChanged && window.onNativeSystemThemeChanged(${isSystemNightMode()});")
                     evaluateJavascript("window.syncBluetoothLyricsPreference && window.syncBluetoothLyricsPreference();")
                     evaluateJavascript("window.syncPlaybackFromNative && window.syncPlaybackFromNative();")
                     if (pendingOpenFullPlayer) {
@@ -441,13 +448,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun isSystemNightMode(config: Configuration = resources.configuration): Boolean {
+        return (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    fun applySystemTheme(isDark: Boolean) {
+        mainHandler.post {
+            val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+            insetsController.isAppearanceLightStatusBars = !isDark
+            insetsController.isAppearanceLightNavigationBars = !isDark
+            val bgColor = if (isDark) Color.parseColor("#09111F") else Color.parseColor("#F5F8FD")
+            window.decorView.setBackgroundColor(bgColor)
+            if (::webView.isInitialized) {
+                webView.setBackgroundColor(bgColor)
+            }
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Request insets refresh and notify web frontend of landscape / portrait mode switch
+        val isNight = isSystemNightMode(newConfig)
+        // Request insets refresh and notify web frontend of landscape / portrait & system theme switch
         webView.post {
             ViewCompat.requestApplyInsets(webView)
             val isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
             evaluateJavascript("window.onOrientationChanged && window.onOrientationChanged($isLandscape);")
+            evaluateJavascript("window.onNativeSystemThemeChanged && window.onNativeSystemThemeChanged($isNight);")
         }
     }
 

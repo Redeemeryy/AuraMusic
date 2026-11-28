@@ -18,6 +18,12 @@
     favorites: JSON.parse(localStorage.getItem('jelly_favs') || '[]'),
     favoritePlaylists: JSON.parse(localStorage.getItem('jelly_fav_playlists') || '[]'),
     history: JSON.parse(localStorage.getItem('jelly_history') || '[]'),
+    searchHistory: (() => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem('jelly_search_history') || '[]');
+        return Array.isArray(parsed) ? parsed.map(v => String(v || '').trim()).filter(Boolean).slice(0, 15) : [];
+      } catch (e) { return []; }
+    })(),
     dailyRecTracks: JSON.parse(localStorage.getItem('jelly_daily_rec_tracks') || '[]'),
     dailyRecDate: localStorage.getItem('jelly_daily_rec_date') || '',
     dailyRecSummary: JSON.parse(localStorage.getItem('jelly_daily_rec_summary') || 'null'),
@@ -44,9 +50,17 @@
 
     // Search
     searchForm: document.getElementById('searchForm'),
+    searchStickyShell: document.querySelector('#view-search .search-sticky-shell'),
     searchInput: document.getElementById('searchInput'),
     btnDoSearch: document.getElementById('btnDoSearch'),
     btnClearSearch: document.getElementById('btnClearSearch'),
+    searchAssistPanel: document.getElementById('searchAssistPanel'),
+    searchHistoryBlock: document.getElementById('searchHistoryBlock'),
+    searchHistoryList: document.getElementById('searchHistoryList'),
+    btnClearSearchHistory: document.getElementById('btnClearSearchHistory'),
+    searchSuggestHeading: document.getElementById('searchSuggestHeading'),
+    searchSuggestStatus: document.getElementById('searchSuggestStatus'),
+    searchSuggestList: document.getElementById('searchSuggestList'),
     searchTypeTabs: document.querySelectorAll('.search-type-tab'),
     sourceTabs: document.querySelectorAll('.source-tab'),
     hotSearchSection: document.getElementById('hotSearchSection'),
@@ -427,9 +441,13 @@
     try {
       localStorage.setItem('jelly_active_view', viewName);
     } catch (e) {}
+    if (viewName !== 'search' && typeof closeSearchAssist === 'function') {
+      closeSearchAssist();
+    }
     if (viewName === 'settings') {
       state.preferredQuality = localStorage.getItem('jelly_preferred_quality') || 'hires';
       syncQualityUI();
+      if (typeof syncThemeModeUI === 'function') syncThemeModeUI();
     } else if (viewName === 'library') {
       renderLibrary();
     }
@@ -598,7 +616,7 @@
 
     viewport.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') return;
-      if (e.target.closest('input, textarea, select, [type="range"], #discoverPlaylists, #sourceTabs, #hotSearchPills, #qualitySelector, .overflow-x-auto')) {
+      if (e.target.closest('input, textarea, select, [type="range"], #discoverPlaylists, #sourceTabs, #hotSearchPills, #qualitySelector, #themeModeSelector, #searchAssistPanel, .overflow-x-auto')) {
         return;
       }
       pointerId = e.pointerId;
@@ -775,7 +793,10 @@
   }
 
   async function performSearch(query) {
-    if (!query) return;
+    const cleanQuery = String(query || '').trim();
+    if (!cleanQuery) return;
+    cancelPendingSuggestions();
+    closeSearchAssist();
     el.searchInput.blur();
     window.AndroidBridge?.hideKeyboard?.();
     if (!window.MusicAPI || !window.MusicAPI.initialized) {
@@ -783,6 +804,7 @@
       openPluginModal(el.btnDoSearch);
       return;
     }
+    addSearchHistory(cleanQuery);
     const generation = ++searchGeneration;
     searchPositionPending = false;
     const isPlaylist = state.searchType === 'playlist';
@@ -798,8 +820,8 @@
 
     try {
       const res = isPlaylist
-        ? await window.MusicAPI.searchPlaylists(query, state.currentSource, 1, 20)
-        : await window.MusicAPI.search(query, state.currentSource, 1, 30);
+        ? await window.MusicAPI.searchPlaylists(cleanQuery, state.currentSource, 1, 20)
+        : await window.MusicAPI.search(cleanQuery, state.currentSource, 1, 30);
       if (generation !== searchGeneration) return;
       const items = res.items || [];
       el.searchResultCount.textContent = `${items.length} ${isPlaylist ? '个歌单' : '首歌曲'}`;
@@ -2627,6 +2649,11 @@
       el.fullPlayerOverlay.classList.add('translate-y-full');
       return true;
     }
+    if (el.searchAssistPanel && !el.searchAssistPanel.classList.contains('hidden')) {
+      closeSearchAssist();
+      el.searchInput?.blur();
+      return true;
+    }
     return false;
   };
 
@@ -3726,31 +3753,353 @@
   });
   window.addEventListener('focus', syncPlaybackFromNative);
 
+  // Search History & Expandable Live Assist Panel
+  const MAX_SEARCH_HISTORY = 15;
+  let suggestDebounceTimer = null;
+  let suggestGeneration = 0;
+
+  function saveSearchHistory() {
+    try {
+      localStorage.setItem('jelly_search_history', JSON.stringify(state.searchHistory || []));
+    } catch (e) {}
+  }
+
+  function addSearchHistory(query) {
+    const clean = String(query || '').trim();
+    if (!clean) return;
+    const lower = clean.toLowerCase();
+    state.searchHistory = [
+      clean,
+      ...(state.searchHistory || []).filter(item => String(item).toLowerCase() !== lower)
+    ].slice(0, MAX_SEARCH_HISTORY);
+    saveSearchHistory();
+    if (el.searchAssistPanel && !el.searchAssistPanel.classList.contains('hidden')) {
+      renderSearchHistory();
+    }
+  }
+
+  function removeSearchHistory(query) {
+    const lower = String(query || '').trim().toLowerCase();
+    state.searchHistory = (state.searchHistory || []).filter(item => String(item).toLowerCase() !== lower);
+    saveSearchHistory();
+    renderSearchHistory();
+  }
+
+  function clearSearchHistory() {
+    state.searchHistory = [];
+    saveSearchHistory();
+    renderSearchHistory();
+    toast('搜索记录已清空');
+  }
+  window.clearSearchHistory = clearSearchHistory;
+
+  function cancelPendingSuggestions() {
+    clearTimeout(suggestDebounceTimer);
+    suggestDebounceTimer = null;
+    suggestGeneration++;
+    if (el.searchSuggestStatus) el.searchSuggestStatus.classList.add('hidden');
+  }
+
+  function getHotKeywordsList() {
+    const tags = Array.from(document.querySelectorAll('#hotSearchPills .hot-tag'))
+      .map(node => node.textContent.trim())
+      .filter(Boolean);
+    return tags.length > 0 ? tags : ['周杰伦', '晴天', '林俊杰', 'Taylor Swift', '陈奕迅'];
+  }
+
+  function highlightMatchHtml(text, query) {
+    const raw = String(text || '');
+    const q = String(query || '').trim();
+    if (!q) return escapeHtml(raw);
+    const idx = raw.toLowerCase().indexOf(q.toLowerCase());
+    if (idx < 0) return escapeHtml(raw);
+    return (
+      escapeHtml(raw.slice(0, idx)) +
+      `<mark class="search-match-hl">${escapeHtml(raw.slice(idx, idx + q.length))}</mark>` +
+      escapeHtml(raw.slice(idx + q.length))
+    );
+  }
+
+  function runSuggestedSearch(query) {
+    const clean = String(query || '').trim();
+    if (!clean) return;
+    el.searchInput.value = clean;
+    el.btnClearSearch.classList.remove('hidden');
+    performSearch(clean);
+  }
+
+  function renderSearchHistory() {
+    if (!el.searchHistoryList) return;
+    const list = state.searchHistory || [];
+    if (el.btnClearSearchHistory) {
+      el.btnClearSearchHistory.classList.toggle('hidden', list.length === 0);
+    }
+    el.searchHistoryList.replaceChildren();
+    if (list.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'search-assist-empty';
+      empty.textContent = '暂无搜索记录';
+      el.searchHistoryList.appendChild(empty);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    list.forEach(keyword => {
+      const chip = document.createElement('div');
+      chip.className = 'search-history-chip';
+      const selectBtn = document.createElement('button');
+      selectBtn.type = 'button';
+      selectBtn.className = 'search-history-text';
+      selectBtn.textContent = keyword;
+      selectBtn.addEventListener('click', () => runSuggestedSearch(keyword));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'search-history-del';
+      delBtn.setAttribute('aria-label', `删除搜索记录 ${keyword}`);
+      delBtn.innerHTML = '<span class="material-symbols-outlined">close</span>';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeSearchHistory(keyword);
+      });
+
+      chip.append(selectBtn, delBtn);
+      frag.appendChild(chip);
+    });
+    el.searchHistoryList.appendChild(frag);
+  }
+
+  function renderHotSuggestions() {
+    if (!el.searchSuggestList) return;
+    if (el.searchSuggestHeading) el.searchSuggestHeading.textContent = '热门搜索';
+    if (el.searchSuggestStatus) el.searchSuggestStatus.classList.add('hidden');
+    el.searchSuggestList.replaceChildren();
+    const wrap = document.createElement('div');
+    wrap.className = 'search-hot-inline';
+    getHotKeywordsList().forEach(keyword => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'search-history-chip search-hot-chip active-squish';
+      btn.textContent = keyword;
+      btn.style.paddingRight = '11px';
+      btn.addEventListener('click', () => runSuggestedSearch(keyword));
+      wrap.appendChild(btn);
+    });
+    el.searchSuggestList.appendChild(wrap);
+  }
+
+  function renderSuggestionItems(query, items) {
+    if (!el.searchSuggestList) return;
+    if (el.searchSuggestHeading) el.searchSuggestHeading.textContent = '搜索建议';
+    el.searchSuggestList.replaceChildren();
+    const frag = document.createDocumentFragment();
+    const list = Array.isArray(items) ? items : [];
+    list.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'search-suggest-item';
+      const iconName = item.isTrack ? 'music_note' : 'search';
+      btn.innerHTML = `
+        <span class="material-symbols-outlined search-suggest-icon" aria-hidden="true">${iconName}</span>
+        <span class="search-suggest-copy">
+          <span class="search-suggest-title">${highlightMatchHtml(item.title, query)}</span>
+          ${item.subtitle ? `<span class="search-suggest-sub">${highlightMatchHtml(item.subtitle, query)}</span>` : ''}
+        </span>
+      `;
+      btn.addEventListener('click', () => runSuggestedSearch(item.query || item.title));
+      frag.appendChild(btn);
+    });
+    if (list.length === 0) {
+      const direct = document.createElement('button');
+      direct.type = 'button';
+      direct.className = 'search-suggest-item';
+      direct.innerHTML = `
+        <span class="material-symbols-outlined search-suggest-icon" aria-hidden="true">search</span>
+        <span class="search-suggest-copy">
+          <span class="search-suggest-title">搜索 “${escapeHtml(query)}”</span>
+        </span>
+      `;
+      direct.addEventListener('click', () => runSuggestedSearch(query));
+      frag.appendChild(direct);
+    }
+    el.searchSuggestList.appendChild(frag);
+  }
+
+  function normalizeTipsResponse(raw) {
+    const rows = Array.isArray(raw)
+      ? raw
+      : (Array.isArray(raw?.list) ? raw.list
+        : (Array.isArray(raw?.items) ? raw.items
+          : (Array.isArray(raw?.tips) ? raw.tips
+            : (Array.isArray(raw?.data) ? raw.data : []))));
+    const out = [];
+    const seen = new Set();
+    for (const entry of rows) {
+      let title = '';
+      let subtitle = '';
+      let isTrack = false;
+      if (typeof entry === 'string') {
+        title = entry.trim();
+      } else if (entry && typeof entry === 'object') {
+        title = String(entry.keyword || entry.title || entry.name || entry.text || '').trim();
+        subtitle = String(
+          Array.isArray(entry.metadata?.artists) ? entry.metadata.artists.join(' / ')
+            : (entry.artist || entry.singer || entry.subtitle || '')
+        ).trim();
+        isTrack = Boolean(entry.ref || entry.artist || entry.singer || entry.metadata?.artists);
+      }
+      if (!title) continue;
+      const query = subtitle && !title.toLowerCase().includes(subtitle.toLowerCase())
+        ? `${title} ${subtitle}`
+        : title;
+      const dedupeKey = `${title.toLowerCase()}|${subtitle.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      out.push({ title, subtitle, query, isTrack });
+      if (out.length >= 6) break;
+    }
+    return out;
+  }
+
+  function localTrackSuggestions(query) {
+    const q = query.toLowerCase();
+    const pool = [...(state.favorites || []), ...(state.history || []), ...(state.queue || [])];
+    const out = [];
+    const seen = new Set();
+    for (const track of pool) {
+      if (!track || !track.title) continue;
+      const title = String(track.title).trim();
+      const subtitle = (track.metadata?.artists?.join(' / ') || track.subtitle || '').trim();
+      if (!title.toLowerCase().includes(q) && !subtitle.toLowerCase().includes(q)) continue;
+      const dedupeKey = `${title.toLowerCase()}|${subtitle.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const queryStr = subtitle && !title.toLowerCase().includes(subtitle.toLowerCase()) ? `${title} ${subtitle}` : title;
+      out.push({ title, subtitle, query: queryStr, isTrack: true });
+      if (out.length >= 6) break;
+    }
+    return out;
+  }
+
+  function scheduleSearchSuggestions(rawValue) {
+    const q = String(rawValue || '').trim();
+    cancelPendingSuggestions();
+    if (!q) {
+      renderHotSuggestions();
+      return;
+    }
+    const gen = suggestGeneration;
+    if (el.searchSuggestHeading) el.searchSuggestHeading.textContent = '搜索建议';
+    if (el.searchSuggestStatus) el.searchSuggestStatus.classList.remove('hidden');
+    // Show immediate direct search option while remote tips/songs load
+    renderSuggestionItems(q, localTrackSuggestions(q));
+
+    suggestDebounceTimer = setTimeout(async () => {
+      suggestDebounceTimer = null;
+      if (gen !== suggestGeneration) return;
+      if (!el.searchAssistPanel || el.searchAssistPanel.classList.contains('hidden')) return;
+      let suggestions = [];
+      if (window.MusicAPI && window.MusicAPI.initialized) {
+        if (typeof window.MusicAPI.getSearchTips === 'function') {
+          try {
+            const tipsRes = await window.MusicAPI.getSearchTips(q, state.currentSource);
+            if (gen !== suggestGeneration) return;
+            suggestions = normalizeTipsResponse(tipsRes);
+          } catch (e) {
+            console.warn('[SearchAssist] getSearchTips failed, falling back to search:', e?.message || e);
+          }
+        }
+        if (suggestions.length === 0 && typeof window.MusicAPI.search === 'function') {
+          try {
+            const searchRes = await window.MusicAPI.search(q, state.currentSource, 1, 6);
+            if (gen !== suggestGeneration) return;
+            suggestions = normalizeTipsResponse(searchRes?.items || []);
+          } catch (e) {
+            console.warn('[SearchAssist] fallback track search failed:', e?.message || e);
+          }
+        }
+      } else {
+        suggestions = localTrackSuggestions(q);
+      }
+      if (gen !== suggestGeneration) return;
+      if (el.searchSuggestStatus) el.searchSuggestStatus.classList.add('hidden');
+      renderSuggestionItems(q, suggestions);
+    }, 240);
+  }
+
+  function openSearchAssist() {
+    if (!el.searchAssistPanel) return;
+    el.searchAssistPanel.classList.remove('hidden');
+    if (el.views.search && el.views.search.scrollTop > 0) {
+      el.views.search.scrollTop = 0;
+    }
+    renderSearchHistory();
+    const currentVal = el.searchInput.value.trim();
+    if (!currentVal) {
+      cancelPendingSuggestions();
+      renderHotSuggestions();
+    } else if (!suggestDebounceTimer) {
+      scheduleSearchSuggestions(currentVal);
+    }
+  }
+
+  function closeSearchAssist() {
+    cancelPendingSuggestions();
+    if (el.searchAssistPanel) {
+      el.searchAssistPanel.classList.add('hidden');
+    }
+  }
+
   // Search input triggers
   el.searchForm.addEventListener('submit', (event) => {
     event.preventDefault();
     performSearch(el.searchInput.value.trim());
   });
+  el.searchInput.addEventListener('focus', openSearchAssist);
+  el.searchInput.addEventListener('click', openSearchAssist);
   el.searchInput.addEventListener('input', () => {
     el.btnClearSearch.classList.toggle('hidden', !el.searchInput.value);
+    if (el.searchAssistPanel) {
+      el.searchAssistPanel.classList.remove('hidden');
+      renderSearchHistory();
+      scheduleSearchSuggestions(el.searchInput.value);
+    }
   });
+  el.searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeSearchAssist();
+      el.searchInput.blur();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!el.searchAssistPanel || el.searchAssistPanel.classList.contains('hidden')) return;
+    if ((el.searchForm && el.searchForm.contains(e.target)) || el.searchAssistPanel.contains(e.target)) return;
+    closeSearchAssist();
+  });
+  if (el.btnClearSearchHistory) {
+    el.btnClearSearchHistory.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearSearchHistory();
+    });
+  }
   el.btnClearSearch.addEventListener('click', () => {
     searchGeneration++;
     searchPositionPending = false;
+    cancelPendingSuggestions();
     el.searchInput.value = '';
     el.btnClearSearch.classList.add('hidden');
     el.searchResultsSection.classList.add('hidden');
     el.searchLoading.classList.add('hidden');
     el.hotSearchSection.classList.remove('hidden');
+    if (el.searchAssistPanel && !el.searchAssistPanel.classList.contains('hidden')) {
+      renderSearchHistory();
+      renderHotSuggestions();
+    }
   });
 
   // Hot Search Pills
   document.querySelectorAll('.hot-tag').forEach(tag => {
     tag.addEventListener('click', () => {
-      const q = tag.textContent.trim();
-      el.searchInput.value = q;
-      el.btnClearSearch.classList.remove('hidden');
-      performSearch(q);
+      runSuggestedSearch(tag.textContent.trim());
     });
   });
 
@@ -4480,7 +4829,7 @@
   }
 
   function getInstalledAppVersion() {
-    const fallbackVersion = '1.4.3';
+    const fallbackVersion = '1.4.4';
     try {
       if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersion === 'function') {
         const info = JSON.parse(window.AndroidBridge.getAppVersion());
@@ -6174,6 +6523,24 @@
   modeDialog.addEventListener('cancel', e => { e.preventDefault(); closeModeDialog(); });
   modeDialog.addEventListener('click', e => { if (e.target === modeDialog) { const r = modeDialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) closeModeDialog(); } });
   modeDialog.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { setPlayMode(button.dataset.mode); closeModeDialog(); }));
+  const themeModeButtons = document.querySelectorAll('#themeModeSelector [data-theme-mode]');
+  function syncThemeModeUI(mode = window.AuraPreferences.get().themeMode) {
+    themeModeButtons.forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.themeMode === mode));
+    });
+  }
+  window.__onAppearanceApplied = (prefs) => syncThemeModeUI(prefs.themeMode);
+  themeModeButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.themeMode;
+      window.AuraPreferences.set({ themeMode: mode });
+      window.applyAppearancePreferences();
+      syncThemeModeUI(mode);
+      toast({ system: '外观已设为跟随系统', light: '已切换为浅色外观', dark: '已切换为深色外观' }[mode] || '外观已更新');
+    });
+  });
+  syncThemeModeUI();
+
   for (const [id,key] of [['settingReduceMotion','reduceMotion'], ['settingReduceTransparency','reduceTransparency']]) {
     const input = document.getElementById(id);
     input.checked = window.AuraPreferences.get()[key];

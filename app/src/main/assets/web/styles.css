@@ -1,20 +1,37 @@
 
 :root {
   --primary: #0058bc;
+  --primary-rgb: 0 88 188;
   --primary-container: #0070eb;
+  --primary-container-rgb: 0 112 235;
   --on-primary: #ffffff;
+  --on-primary-rgb: 255 255 255;
   --secondary: #006a65;
+  --secondary-rgb: 0 106 101;
   --secondary-container: #5df6ec;
+  --secondary-container-rgb: 93 246 236;
   --tertiary: #8a2bb9;
+  --tertiary-rgb: 138 43 185;
+  --tertiary-container: #a649d5;
+  --tertiary-container-rgb: 166 73 213;
   --surface: #fbf9fc;
+  --surface-rgb: 251 249 252;
   --surface-container-lowest: #ffffff;
+  --surface-container-lowest-rgb: 255 255 255;
   --surface-container-low: #f5f3f6;
+  --surface-container-low-rgb: 245 243 246;
   --surface-container: #efedf0;
+  --surface-container-rgb: 239 237 240;
   --surface-container-high: #e9e7eb;
+  --surface-container-high-rgb: 233 231 235;
   --on-surface: #1b1b1e;
+  --on-surface-rgb: 27 27 30;
   --on-surface-variant: #414755;
+  --on-surface-variant-rgb: 65 71 85;
   --outline: #717786;
+  --outline-rgb: 113 119 134;
   --outline-variant: #c1c6d7;
+  --outline-variant-rgb: 193 198 215;
 }
 
 * {

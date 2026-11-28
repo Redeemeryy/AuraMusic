@@ -1,0 +1,850 @@
+/* AuraMusic Deep Night Blue Liquid Glass Dark Theme
+ * Harmonized with player-glass.css (#09111f) while preserving SVG lens refraction
+ * and WCAG AA high-contrast solid fallbacks under .reduce-transparency. */
+
+html.dark {
+  color-scheme: dark;
+  --primary: #58a6ff;
+  --primary-rgb: 88 166 255;
+  --primary-container: #2f81f7;
+  --primary-container-rgb: 47 129 247;
+  --on-primary: #061426;
+  --on-primary-rgb: 6 20 38;
+  --secondary: #4fd1c5;
+  --secondary-rgb: 79 209 197;
+  --secondary-container: #134e4a;
+  --secondary-container-rgb: 19 78 74;
+  --tertiary: #c084fc;
+  --tertiary-rgb: 192 132 252;
+  --tertiary-container: #581c87;
+  --tertiary-container-rgb: 88 28 135;
+  --surface: #09111f;
+  --surface-rgb: 9 17 31;
+  --surface-container-lowest: #0d1629;
+  --surface-container-lowest-rgb: 13 22 41;
+  --surface-container-low: #111c32;
+  --surface-container-low-rgb: 17 28 50;
+  --surface-container: #16233c;
+  --surface-container-rgb: 22 35 60;
+  --surface-container-high: #1d2d4a;
+  --surface-container-high-rgb: 29 45 74;
+  --on-surface: #f1f5f9;
+  --on-surface-rgb: 241 245 249;
+  --on-surface-variant: #a8b7ce;
+  --on-surface-variant-rgb: 168 183 206;
+  --outline: #7c8ea8;
+  --outline-rgb: 124 142 168;
+  --outline-variant: #2a3b56;
+  --outline-variant-rgb: 42 59 86;
+
+  --glass-tint: rgba(20, 32, 54, 0.56);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-inner-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 0 rgba(0, 0, 0, 0.28);
+  --glass-shadow: 0 14px 34px -8px rgba(0, 0, 0, 0.45);
+  --glass-brightness: 1.02;
+  --glass-dock-brightness: 1.02;
+  --glass-specular-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+  --glass-rim-shadow: inset 0 -1px 0 0 rgba(0, 0, 0, 0.34), 0 14px 36px -6px rgba(0, 0, 0, 0.52);
+  --glass-solid-fill: #131f33;
+  --glass-solid-border: #2a3d5a;
+  --glass-sheet-fill: rgba(16, 26, 44, 0.84);
+  --glass-sheet-border: rgba(255, 255, 255, 0.16);
+}
+
+html.dark body {
+  background-color: #09111f;
+  color: var(--on-surface);
+}
+
+/* Deep night ambient atmosphere */
+html.dark .ambient-mesh {
+  background:
+    radial-gradient(120% 80% at 18% 0%, rgba(37, 99, 235, 0.24) 0%, rgba(9, 17, 31, 0) 60%),
+    radial-gradient(100% 75% at 88% 12%, rgba(99, 102, 241, 0.18) 0%, rgba(9, 17, 31, 0) 56%),
+    linear-gradient(180deg, #070d19 0%, #0a1324 55%, #0d182d 100%);
+}
+
+html.dark .ambient-mesh span {
+  opacity: 0.28;
+}
+
+html.dark .ambient-mesh span:nth-child(1) {
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.42) 0%, rgba(30, 58, 138, 0) 72%);
+}
+
+html.dark .ambient-mesh span:nth-child(2) {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.34) 0%, rgba(49, 46, 129, 0) 72%);
+}
+
+html.dark .ambient-mesh span:nth-child(3) {
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.28) 0%, rgba(12, 74, 110, 0) 72%);
+}
+
+/* Primary Liquid Glass Surfaces */
+html.dark .jelly-glass {
+  background: linear-gradient(165deg, rgba(24, 38, 63, 0.62) 0%, rgba(14, 23, 40, 0.46) 100%);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: var(--glass-shadow), var(--glass-inner-rim);
+}
+
+html.dark .glass-surface {
+  background: linear-gradient(165deg, rgba(26, 41, 68, 0.62) 0%, rgba(14, 23, 40, 0.46) 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: var(--glass-specular-highlight), var(--glass-rim-shadow);
+}
+
+html.dark .glass-panel {
+  background: linear-gradient(160deg, rgba(24, 38, 63, 0.72) 0%, rgba(13, 22, 38, 0.56) 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: var(--glass-specular-highlight), 0 16px 38px -8px rgba(0, 0, 0, 0.48);
+}
+
+html.dark .glass-sheet {
+  background: var(--glass-sheet-fill);
+  border-color: var(--glass-sheet-border);
+  box-shadow: var(--glass-specular-highlight), 0 24px 54px -10px rgba(0, 0, 0, 0.62);
+}
+
+html.dark .glass-elevated {
+  background: rgba(18, 29, 49, 0.86);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: var(--glass-specular-highlight), 0 22px 48px -8px rgba(0, 0, 0, 0.58);
+}
+
+/* Floating Navigation Dock & Selection Lens */
+html.dark .nav-glass-bar {
+  background: linear-gradient(180deg, rgba(22, 35, 58, 0.66) 0%, rgba(12, 20, 36, 0.56) 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.36),
+    0 14px 36px -6px rgba(0, 0, 0, 0.55);
+}
+
+html.dark .nav-glass-bar.is-scrubbing {
+  background: linear-gradient(180deg, rgba(28, 44, 72, 0.78) 0%, rgba(16, 27, 47, 0.68) 100%);
+}
+
+html.dark .nav-selection {
+  background: linear-gradient(155deg, rgba(88, 166, 255, 0.28) 0%, rgba(56, 139, 253, 0.18) 55%, rgba(30, 64, 175, 0.22) 100%);
+  border-color: rgba(147, 197, 253, 0.36);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1.5px 4px rgba(0, 0, 0, 0.24),
+    0 4px 14px rgba(10, 132, 255, 0.22);
+}
+
+html.dark .nav-glass-bar.is-scrubbing .nav-selection {
+  background: linear-gradient(155deg, rgba(125, 211, 252, 0.32) 0%, rgba(56, 139, 253, 0.22) 100%);
+  border-color: rgba(186, 230, 253, 0.45);
+}
+
+html.dark .nav-item {
+  color: rgba(203, 213, 225, 0.68);
+}
+
+html.dark .nav-item[aria-current="page"],
+html.dark .nav-item.is-scrub-target {
+  color: #7cc4ff !important;
+}
+
+/* Mini Player & Toasts */
+html.dark #miniPlayerContent {
+  background: linear-gradient(165deg, rgba(24, 38, 63, 0.72) 0%, rgba(13, 22, 38, 0.58) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.17) !important;
+  box-shadow: var(--glass-specular-highlight), 0 12px 32px -6px rgba(0, 0, 0, 0.52) !important;
+}
+
+html.dark #miniPlayerContent button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+html.dark .jelly-glass-solid,
+html.dark .jelly-toast-pill {
+  background: rgba(19, 31, 51, 0.94);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Discover Page */
+html.dark .page-heading h1 {
+  color: #f8fafc;
+}
+
+html.dark .page-heading p {
+  color: #94a3b8;
+}
+
+html.dark .discover-section-heading h2 {
+  color: #f1f5f9;
+}
+
+html.dark .discover-section-heading > span {
+  color: #94a3b8;
+}
+
+html.dark #view-discover .discover-track {
+  border-bottom-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+html.dark .discover-track-cover {
+  background: #1a2942;
+}
+
+html.dark .discover-track-copy strong {
+  color: #f1f5f9;
+}
+
+html.dark .discover-track-copy > span {
+  color: #94a3b8;
+}
+
+html.dark .discover-track-play {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+html.dark .discover-rank {
+  color: #7c8ea8;
+}
+
+html.dark #view-discover #discoverNoSourceBanner {
+  background: #111c30;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+}
+
+html.dark .welcome-note {
+  color: #7cc4ff;
+}
+
+html.dark .discover-welcome p {
+  color: #94a3b8;
+}
+
+html.dark .discover-primary {
+  background: linear-gradient(145deg, #2f81f7, #1f6feb);
+  color: #ffffff;
+}
+
+html.dark .empty-state {
+  color: #94a3b8;
+}
+
+/* Search Page & Expandable Search Assist Panel */
+html.dark #view-search .search-sticky-shell {
+  background: linear-gradient(180deg, rgba(8, 15, 29, 0.96) 0%, rgba(8, 15, 29, 0.88) 76%, rgba(8, 15, 29, 0) 100%);
+}
+
+html.dark #view-search .search-field {
+  background: rgba(20, 32, 54, 0.82);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.dark #view-search .search-field:focus-within {
+  background: rgba(24, 39, 66, 0.95);
+  border-color: rgba(88, 166, 255, 0.55);
+  box-shadow: 0 8px 26px rgba(10, 132, 255, 0.22), 0 0 0 2px rgba(88, 166, 255, 0.28);
+}
+
+html.dark #searchInput {
+  color: #f1f5f9;
+}
+
+html.dark #searchInput::placeholder {
+  color: #7c8ea8;
+}
+
+html.dark #searchTypeTabs {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.58);
+}
+
+html.dark #searchTypeTabs [aria-pressed="true"] {
+  background: rgba(34, 53, 84, 0.95);
+  color: #7cc4ff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.dark .search-source-heading h2,
+html.dark .search-suggestions-heading h2 {
+  color: #e2e8f0;
+}
+
+html.dark .search-source-heading > span,
+html.dark .search-suggestions-heading > span {
+  color: #7c8ea8;
+}
+
+html.dark #sourceTabs .source-tab {
+  color: #cbd5e1;
+  background: rgba(22, 35, 58, 0.68);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+html.dark #sourceTabs [aria-pressed="true"] {
+  color: #7cc4ff;
+  background: rgba(56, 139, 253, 0.24);
+  border-color: rgba(88, 166, 255, 0.44);
+}
+
+html.dark #hotSearchPills .hot-tag,
+html.dark #hotSearchPills button {
+  color: #dbeafe;
+  background: linear-gradient(160deg, rgba(28, 43, 71, 0.76) 0%, rgba(17, 28, 48, 0.64) 100%);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 4px 12px rgba(0, 0, 0, 0.24);
+}
+
+html.dark .search-assist-panel {
+  background: linear-gradient(165deg, rgba(21, 34, 57, 0.94) 0%, rgba(13, 22, 39, 0.90) 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 42px -8px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.dark .search-assist-section + .search-assist-section {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .search-assist-header {
+  color: #94a3b8;
+}
+
+html.dark .search-assist-clear {
+  color: #7cc4ff;
+}
+
+html.dark .search-history-chip {
+  background: rgba(30, 48, 78, 0.72);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+html.dark .search-history-del {
+  color: #94a3b8;
+}
+
+html.dark .search-suggest-item {
+  color: #f1f5f9;
+}
+
+html.dark .search-suggest-item:hover,
+html.dark .search-suggest-item:active {
+  background: rgba(88, 166, 255, 0.14);
+}
+
+html.dark .search-suggest-item .search-suggest-icon {
+  color: #7c8ea8;
+}
+
+html.dark .search-suggest-sub {
+  color: #94a3b8;
+}
+
+html.dark .search-match-hl {
+  color: #7cc4ff;
+}
+
+html.dark .search-assist-empty {
+  color: #7c8ea8;
+}
+
+/* Library Page */
+html.dark .library-segmented-tabs {
+  background: rgba(15, 23, 42, 0.60);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark .library-tab-btn {
+  color: #94a3b8;
+}
+
+html.dark .library-tab-btn[aria-pressed="true"],
+html.dark .library-tab-btn.text-primary {
+  background: rgba(34, 53, 84, 0.96);
+  color: #7cc4ff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Settings Page */
+html.dark #view-settings .settings-glass-card,
+html.dark #view-settings .settings-group {
+  background: linear-gradient(165deg, rgba(22, 35, 58, 0.70) 0%, rgba(13, 22, 39, 0.56) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow: var(--glass-specular-highlight), 0 12px 32px -8px rgba(0, 0, 0, 0.44) !important;
+}
+
+html.dark #view-settings #settingsSourceCard {
+  background: linear-gradient(155deg, rgba(24, 41, 68, 0.78) 0%, rgba(14, 25, 45, 0.64) 100%) !important;
+  border-color: rgba(125, 211, 252, 0.18) !important;
+}
+
+html.dark #view-settings .settings-group h4 {
+  color: #7cc4ff;
+}
+
+html.dark #view-settings .setting-row {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark #view-settings .setting-row > span:first-child {
+  color: #f1f5f9;
+}
+
+html.dark #view-settings .setting-row small {
+  color: #94a3b8;
+}
+
+html.dark #view-settings .mode-picker-trigger,
+html.dark #view-settings .setting-action {
+  background: rgba(30, 48, 78, 0.76);
+  border-color: rgba(88, 166, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.28);
+  color: #7cc4ff;
+}
+
+html.dark #view-settings .diagnostic-details {
+  border-top-color: rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+}
+
+html.dark #view-settings .diagnostic-details summary {
+  color: #f1f5f9;
+}
+
+html.dark #view-settings .diagnostic-details p {
+  color: #94a3b8;
+}
+
+html.dark #view-settings .diagnostic-details pre {
+  background: rgba(7, 13, 25, 0.65);
+  border-color: rgba(255, 255, 255, 0.10);
+  color: #cbd5e1;
+}
+
+html.dark #view-settings .bg-surface-container-low,
+html.dark #view-settings #qualitySelector,
+html.dark .theme-segmented-control {
+  background: rgba(9, 17, 31, 0.66) !important;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.34);
+}
+
+html.dark #view-settings #qualitySelector .quality-btn,
+html.dark .theme-segmented-control .theme-mode-btn {
+  color: #94a3b8;
+}
+
+html.dark .theme-segmented-control .theme-mode-btn[aria-pressed="true"] {
+  background: linear-gradient(148deg, #2f81f7 0%, #1d5fd6 100%) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 4px 12px rgba(47, 129, 247, 0.34) !important;
+}
+
+html.dark input.aura-switch {
+  background: rgba(148, 163, 184, 0.24);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+html.dark input.aura-switch::after {
+  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+}
+
+html.dark #settingsPluginIconBg {
+  background: rgba(56, 139, 253, 0.18);
+  color: #7cc4ff;
+  border-color: rgba(125, 211, 252, 0.22);
+}
+
+html.dark #settingsPluginStatusText,
+html.dark #settingsPluginDesc {
+  color: #94a3b8;
+}
+
+html.dark #settingsPluginBadge {
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.20);
+}
+
+html.dark #settingsSourceCard #btnOpenPluginManager {
+  color: #7cc4ff;
+  background: linear-gradient(135deg, rgba(56, 139, 253, 0.22), rgba(30, 58, 138, 0.18));
+  border-color: rgba(125, 211, 252, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Playlist Detail Overlay */
+html.dark #playlistDetailOverlay {
+  background: #09111f !important;
+}
+
+html.dark .pl-detail-backdrop {
+  background: linear-gradient(155deg, #0d1a30 0%, #09111f 55%, #070d19 100%);
+}
+
+html.dark .pl-detail-backdrop-layer {
+  filter: blur(52px) saturate(165%) brightness(0.68);
+  opacity: 0.62;
+}
+
+html.dark .pl-detail-backdrop::after {
+  background: linear-gradient(
+    180deg,
+    rgba(9, 17, 31, 0.28) 0%,
+    rgba(9, 17, 31, 0.64) 44%,
+    rgba(9, 17, 31, 0.92) 100%
+  );
+}
+
+html.dark .pl-detail-header.is-scrolled {
+  background: rgba(11, 20, 36, 0.78);
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark #btnClosePlaylistDetail {
+  background: rgba(24, 38, 63, 0.72);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f1f5f9;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.36);
+}
+
+html.dark .pl-hero-card {
+  background: linear-gradient(160deg, rgba(22, 35, 58, 0.72) 0%, rgba(12, 21, 38, 0.56) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html.dark #playlistDetailOverlay .pl-actions-container #btnFavPlaylist,
+html.dark #playlistDetailOverlay .pl-actions-container #btnExportPlaylist,
+html.dark #playlistDetailOverlay .pl-actions-container #btnEditPlaylist {
+  background: linear-gradient(160deg, rgba(28, 44, 72, 0.78) 0%, rgba(17, 29, 50, 0.62) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f1f5f9 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 18px -4px rgba(0, 0, 0, 0.36) !important;
+}
+
+html.dark .pl-tracks-glass {
+  background: linear-gradient(180deg, rgba(20, 32, 54, 0.72) 0%, rgba(12, 21, 38, 0.62) 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 12px 32px -8px rgba(0, 0, 0, 0.44);
+}
+
+html.dark .pl-tracks-glass > div:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+html.dark .playlist-edit-entry p {
+  color: #94a3b8;
+}
+
+/* Queue Drawer & Dialogs */
+html.dark #queueOverlay {
+  background:
+    radial-gradient(105% 50% at 82% 0%, rgba(37, 99, 235, 0.22) 0%, rgba(9, 17, 31, 0) 62%),
+    radial-gradient(85% 45% at 14% 96%, rgba(99, 102, 241, 0.16) 0%, rgba(9, 17, 31, 0) 58%),
+    linear-gradient(170deg, #09111f 0%, #0d182d 52%, #08101e 100%);
+}
+
+html.dark #queueTotalCount,
+html.dark .queue-copy strong,
+html.dark #queueOverlay #btnCloseQueue,
+html.dark #queueOverlay #btnQueuePlayMode {
+  color: #f1f5f9;
+}
+
+html.dark #queueSourceTag,
+html.dark .queue-hint,
+html.dark .queue-copy small,
+html.dark #queueList .btn-remove-track {
+  color: #94a3b8;
+}
+
+html.dark #queueOverlay #btnCloseQueue,
+html.dark #queueOverlay #btnClearQueue,
+html.dark #queueOverlay #btnQueuePlayMode {
+  background: linear-gradient(160deg, rgba(28, 44, 72, 0.84) 0%, rgba(17, 28, 48, 0.72) 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.dark #queueOverlay #btnClearQueue {
+  color: #f87171;
+}
+
+html.dark #queueOverlay #queueList .queue-item {
+  background: rgba(22, 35, 58, 0.56);
+  border-color: rgba(255, 255, 255, 0.10);
+}
+
+html.dark #queueOverlay #queueList .queue-item-active {
+  background: linear-gradient(160deg, rgba(47, 129, 247, 0.30) 0%, rgba(29, 78, 216, 0.22) 100%) !important;
+  border-color: rgba(88, 166, 255, 0.45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+html.dark .queue-item-active .queue-copy strong,
+html.dark .queue-current {
+  color: #7cc4ff;
+}
+
+html.dark #playModeDialog {
+  color: #f1f5f9;
+  background: rgba(16, 26, 44, 0.92);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 24px 52px -8px rgba(0, 0, 0, 0.65);
+}
+
+html.dark #playModeDialog::backdrop {
+  background: rgba(2, 6, 23, 0.60);
+}
+
+html.dark .mode-sheet-heading button {
+  background: rgba(255, 255, 255, 0.10);
+  color: #f1f5f9;
+}
+
+html.dark .mode-options small {
+  color: #94a3b8;
+}
+
+html.dark .mode-options button[aria-pressed="true"] {
+  background: rgba(47, 129, 247, 0.24);
+  border-color: rgba(88, 166, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #7cc4ff;
+}
+
+/* Quality Picker, Comments, Import & Inputs */
+html.dark #qualityModalOverlay {
+  background: rgba(2, 6, 23, 0.62);
+}
+
+html.dark #qualityModalOverlay > div:last-child,
+html.dark #importPlaylistOverlay > div:last-child {
+  background: rgba(16, 26, 44, 0.92);
+  border-top-color: rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+}
+
+html.dark #qualityModalContent h3 + p,
+html.dark #qualityOptionsList .quality-picker-option > div > div > div:nth-child(2) {
+  color: #94a3b8;
+}
+
+html.dark #btnCloseQualityModal {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+}
+
+html.dark #qualityOptionsList .quality-picker-option {
+  background: rgba(25, 40, 66, 0.68);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+}
+
+html.dark #qualityOptionsList .quality-picker-option > div > span {
+  background: rgba(56, 139, 253, 0.18);
+  border-color: rgba(125, 211, 252, 0.24);
+  color: #7cc4ff;
+}
+
+html.dark #qualityOptionsList .quality-picker-option[aria-pressed="true"] {
+  background: rgba(47, 129, 247, 0.28);
+  border-color: rgba(88, 166, 255, 0.52);
+}
+
+html.dark #commentsOverlay,
+html.dark #importPlaylistOverlay {
+  background-color: #09111f;
+  background-image:
+    radial-gradient(110% 50% at 15% 0%, rgba(37, 99, 235, 0.22), transparent 60%),
+    radial-gradient(85% 45% at 88% 12%, rgba(99, 102, 241, 0.16), transparent 58%);
+  color: #f1f5f9;
+}
+
+html.dark .aura-input-well {
+  background: rgba(15, 26, 46, 0.84);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+}
+
+html.dark .aura-input-well:focus {
+  background: rgba(20, 34, 58, 0.96);
+  border-color: rgba(88, 166, 255, 0.55);
+  box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.20);
+}
+
+/* Source Plugin Manager & Update Modals */
+html.dark #pluginModalOverlay {
+  --source-ink: #f1f5f9;
+  --source-muted: #94a3b8;
+  background-color: #09111f;
+  background-image:
+    radial-gradient(110% 50% at 15% 0%, rgba(37, 99, 235, 0.24), transparent 60%),
+    radial-gradient(85% 45% at 88% 12%, rgba(99, 102, 241, 0.18), transparent 58%);
+}
+
+html.dark .source-glass {
+  background: rgba(20, 33, 55, 0.84);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html.dark .source-icon-button {
+  color: #e2e8f0;
+  background: rgba(28, 44, 72, 0.78);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+html.dark .source-icon-tile {
+  color: #7cc4ff;
+  background: linear-gradient(135deg, rgba(56, 139, 253, 0.26), rgba(30, 58, 138, 0.22));
+  border-color: rgba(125, 211, 252, 0.24);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+
+html.dark .source-status {
+  color: #cbd5e1;
+  background: rgba(30, 48, 78, 0.72);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark [data-source-state="ready"] .source-status {
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.18);
+  border-color: rgba(45, 212, 191, 0.28);
+}
+
+html.dark #pluginActiveDesc,
+html.dark #pluginUpdateNotes,
+html.dark #pluginNoticeMsg,
+html.dark .source-dialog p {
+  color: #a8b7ce;
+}
+
+html.dark .source-platforms > span {
+  color: #bfdbfe;
+  background: rgba(37, 99, 235, 0.20);
+  border-color: rgba(96, 165, 250, 0.24);
+}
+
+html.dark .source-button {
+  color: #e2e8f0;
+  background: rgba(28, 44, 72, 0.80);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark .source-button-accent {
+  color: #7cc4ff;
+  background-color: rgba(47, 129, 247, 0.24);
+  border-color: rgba(88, 166, 255, 0.36);
+}
+
+html.dark .source-button-danger {
+  color: #fca5a5;
+  background-color: rgba(239, 68, 68, 0.14);
+}
+
+html.dark #inputPluginUrl,
+html.dark #inputPluginCode {
+  background: rgba(12, 22, 39, 0.82);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f1f5f9;
+}
+
+html.dark #inputPluginUrl:focus,
+html.dark #inputPluginCode:focus {
+  background: rgba(18, 30, 52, 0.96);
+  border-color: rgba(88, 166, 255, 0.55);
+}
+
+html.dark #pluginNoticeCard,
+html.dark .source-dialog {
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+html.dark .source-notice-version,
+html.dark .source-dialog-symbol {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html.dark #appUpdateOverlay {
+  background: rgba(2, 6, 23, 0.62);
+}
+
+html.dark #appUpdateCard {
+  color: #f1f5f9;
+  background: linear-gradient(135deg, rgba(22, 36, 61, 0.94), rgba(13, 22, 39, 0.92));
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 64px rgba(0, 0, 0, 0.62);
+}
+
+html.dark #appUpdateCard > div:first-child > div:first-child,
+html.dark #appUpdateCard > div:nth-child(2),
+html.dark #appUpdateCard > div:nth-child(3) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+}
+
+html.dark #appUpdateCard button {
+  background: linear-gradient(150deg, rgba(32, 50, 82, 0.86), rgba(20, 33, 56, 0.80));
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html.dark #btnConfirmAppUpdate {
+  color: #7cc4ff !important;
+}
+
+html.dark #appUpdateBytes {
+  color: #94a3b8;
+}
+
+/* Dark Mode + Reduced Transparency Solid High-Contrast Fallback */
+html.dark.reduce-transparency .ambient-mesh {
+  background: #09111f;
+}
+
+html.dark.reduce-transparency #view-search .search-sticky-shell {
+  background: linear-gradient(180deg, #09111f 0%, #09111f 82%, transparent 100%);
+}
+
+html.dark.reduce-transparency #view-search .search-field,
+html.dark.reduce-transparency .search-assist-panel,
+html.dark.reduce-transparency #hotSearchPills .hot-tag,
+html.dark.reduce-transparency #hotSearchPills button,
+html.dark.reduce-transparency #sourceTabs .source-tab,
+html.dark.reduce-transparency #qualityOptionsList .quality-picker-option,
+html.dark.reduce-transparency #appUpdateCard,
+html.dark.reduce-transparency :is(.source-button, .source-icon-button, .source-icon-tile, #inputPluginUrl, #inputPluginCode) {
+  background: #131f33 !important;
+  border-color: #2a3d5a !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.dark.reduce-transparency .nav-selection,
+html.dark.reduce-transparency #queueOverlay #queueList .queue-item-active,
+html.dark.reduce-transparency #qualityOptionsList .quality-picker-option[aria-pressed="true"] {
+  background: #1d3a68 !important;
+  border-color: #3b82f6 !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html.dark #view-search .search-field,
+  html.dark .search-assist-panel,
+  html.dark #qualityOptionsList .quality-picker-option,
+  html.dark :is(.source-button, .source-icon-button, .source-icon-tile, #inputPluginUrl, #inputPluginCode) {
+    background: #131f33 !important;
+    border-color: #2a3d5a !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

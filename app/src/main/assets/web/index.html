@@ -17,10 +17,11 @@
   <link rel="stylesheet" href="playlist-edit.css">
   <link rel="stylesheet" href="source-manager.css">
   <link rel="stylesheet" href="update-ui.css">
+  <link rel="stylesheet" href="dark-theme.css">
   <script src="update-bootstrap.js"></script>
   <script src="preferences.js"></script>
 </head>
-<body class="bg-transparent text-[#1b1b1e] min-h-screen flex flex-col relative overflow-hidden select-none">
+<body class="bg-transparent text-on-surface min-h-screen flex flex-col relative overflow-hidden select-none">
   <div class="ambient-mesh" aria-hidden="true"><span></span><span></span><span></span></div>
 
   <!-- Top Floating Jelly Toast Capsule (灵动果冻胶囊提示) -->
@@ -99,6 +100,24 @@
               搜索
             </button>
           </form>
+        </div>
+
+        <!-- Expandable Search History & Live Suggestions Panel -->
+        <div id="searchAssistPanel" class="search-assist-panel hidden" role="region" aria-label="搜索记录与实时联想">
+          <div id="searchHistoryBlock" class="search-assist-section">
+            <div class="search-assist-header">
+              <span>搜索记录</span>
+              <button id="btnClearSearchHistory" type="button" class="search-assist-clear hidden">清空</button>
+            </div>
+            <div id="searchHistoryList" class="search-history-chips"></div>
+          </div>
+          <div id="searchSuggestBlock" class="search-assist-section">
+            <div class="search-assist-header">
+              <span id="searchSuggestHeading">热门搜索</span>
+              <span id="searchSuggestStatus" class="search-assist-status hidden">联想中…</span>
+            </div>
+            <div id="searchSuggestList" class="search-suggest-list"></div>
+          </div>
         </div>
 
         <!-- Search Type Switcher Tabs (单曲 / 歌单) -->
@@ -264,6 +283,14 @@
         </div>
         <div class="settings-group settings-glass-card">
           <h4>外观与动效</h4>
+          <div class="setting-row setting-row-stack">
+            <span>外观主题<small>支持跟随系统或手动切换浅色 / 深色</small></span>
+            <div class="theme-segmented-control" id="themeModeSelector" role="group" aria-label="外观主题">
+              <button type="button" class="theme-mode-btn active-squish" data-theme-mode="system" aria-pressed="true">跟随系统</button>
+              <button type="button" class="theme-mode-btn active-squish" data-theme-mode="light" aria-pressed="false">浅色</button>
+              <button type="button" class="theme-mode-btn active-squish" data-theme-mode="dark" aria-pressed="false">深色</button>
+            </div>
+          </div>
           <label class="setting-row" for="settingReduceTransparency"><span>降低透明度<small>使用更清晰的实色背景</small></span><input class="aura-switch" type="checkbox" id="settingReduceTransparency" role="switch"></label>
           <label class="setting-row" for="settingReduceMotion"><span>减少动效<small>关闭唱片旋转与大幅过渡；尊重系统偏好</small></span><input class="aura-switch" type="checkbox" id="settingReduceMotion" role="switch"></label>
         </div>
