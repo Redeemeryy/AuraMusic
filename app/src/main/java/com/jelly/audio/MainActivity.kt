@@ -498,6 +498,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun postResolveRequest(trackJson: String, reason: String) {
+        mainHandler.post {
+            if (::webView.isInitialized) {
+                webView.onResume()
+                webView.resumeTimers()
+            }
+            val escapedTrack = JSONObject.quote(trackJson)
+            val escapedReason = JSONObject.quote(reason)
+            evaluateJavascript("window.onNativeResolveRequest && window.onNativeResolveRequest($escapedTrack, $escapedReason);")
+        }
+    }
+
+    fun syncWebPlayback() {
+        mainHandler.post {
+            if (::webView.isInitialized) {
+                webView.onResume()
+                webView.resumeTimers()
+            }
+            evaluateJavascript("window.syncPlaybackFromNative && window.syncPlaybackFromNative();")
+        }
+    }
+
     fun openPluginFilePicker() {
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
             type = "*/*"
@@ -631,6 +653,7 @@ class MainActivity : AppCompatActivity() {
             val playing = service.isPlaying
             val pos = service.currentPosition
             val dur = service.currentDuration
+            evaluateJavascript("window.syncPlaybackFromNative && window.syncPlaybackFromNative();")
             evaluateJavascript("window.onNativePlaybackStateChanged && window.onNativePlaybackStateChanged($playing);")
             evaluateJavascript("window.onNativePlaybackProgress && window.onNativePlaybackProgress($pos, $dur);")
         }

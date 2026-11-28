@@ -23,6 +23,11 @@ internal enum class BufferingTransition {
  * quick-settings, and buffering transitions behave deterministically without UI involvement.
  */
 internal object MediaControlPolicy {
+    const val RESOLVE_LOCK_TIMEOUT_MS = 90_000L
+    const val ADVANCE_WATCHDOG_MS = 30_000L
+    const val ERROR_WATCHDOG_MS = 20_000L
+    const val MAX_PREPARED_TRACKS = 3
+
     fun resolveMediaKey(keyCode: Int, isPlaying: Boolean, isPlayDesired: Boolean, playWhenReady: Boolean): MediaButtonAction {
         return when (keyCode) {
             KeyEvent.KEYCODE_MEDIA_PAUSE -> MediaButtonAction.PAUSE
@@ -59,6 +64,34 @@ internal object MediaControlPolicy {
             isPlaying -> PlaybackStateCompat.STATE_PLAYING
             isPlayDesired -> PlaybackStateCompat.STATE_BUFFERING
             else -> PlaybackStateCompat.STATE_PAUSED
+        }
+    }
+
+    fun nextQueueIndex(mode: String, current: Int, size: Int): Int {
+        if (size <= 0) return -1
+        if (current < 0 || current >= size) return 0
+        if (mode == "loop") return current
+        return (current + 1) % size
+    }
+
+    fun previousQueueIndex(current: Int, size: Int): Int {
+        if (size <= 0) return -1
+        if (current < 0 || current >= size) return size - 1
+        return if (current == 0) size - 1 else current - 1
+    }
+
+    fun trackKey(providerId: String?, id: String?): String {
+        val cleanId = id?.trim().orEmpty()
+        if (cleanId.isEmpty()) return ""
+        val cleanProvider = providerId?.trim()?.ifEmpty { "tx" } ?: "tx"
+        return "$cleanProvider:$cleanId"
+    }
+
+    fun preparedMatchesNext(mode: String, preparedKey: String, expectedNextKey: String): Boolean {
+        return when (mode) {
+            "loop" -> false
+            "shuffle" -> true
+            else -> expectedNextKey.isNotEmpty() && preparedKey == expectedNextKey
         }
     }
 }

@@ -819,7 +819,7 @@
           artworkUrl: pl.playlist?.artworkUrl || pl.artworkUrl,
           trackCount: pl.playlist?.trackCount
         })))
-        : items.map(track => createTrackItem(track, () => playSearchedTrack(track)));
+        : items.map(track => createTrackItem(track, () => playSearchedTrack(track), { rowActions: true }));
       resultList.replaceChildren(...rows);
     } catch (err) {
       if (generation !== searchGeneration) return;
@@ -989,6 +989,8 @@
     const fallbackArtwork = createFallbackCover(track.title, artists);
     const sourceName = track.ref?.providerId?.toUpperCase() || 'TX';
     const showFavBtn = options.showFavBtn === true;
+    const rowActions = !showFavBtn && options.rowActions === true;
+    const isFav = rowActions ? isFavoritedTrack(track) : false;
 
     div.innerHTML = `
       <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -1011,6 +1013,13 @@
           <button class="btn-item-unfav w-8 h-8 rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 active:scale-90" title="取消收藏">
             <span class="material-symbols-outlined text-[20px] text-red-500 fill-1">favorite</span>
           </button>
+        ` : rowActions ? `
+          <button type="button" class="btn-item-fav w-8 h-8 rounded-full flex items-center justify-center ${isFav ? 'text-red-500' : 'text-outline'} active:scale-90" title="${isFav ? '取消收藏' : '收藏'}" aria-label="${isFav ? '取消收藏' : '收藏'}">
+            <span class="material-symbols-outlined text-[20px] ${isFav ? 'text-red-500 fill-1' : 'text-outline'}">${isFav ? 'favorite' : 'favorite_border'}</span>
+          </button>
+          <button type="button" class="btn-item-next w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant active:scale-90" title="下一首播放" aria-label="下一首播放">
+            <span class="material-symbols-outlined text-[20px]">queue_music</span>
+          </button>
         ` : `
           <span class="text-[10px] font-bold text-outline uppercase">${sourceName}</span>
         `}
@@ -1026,6 +1035,33 @@
         unfavBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           toggleFavoriteTrack(track, false);
+        });
+      }
+    } else if (rowActions) {
+      const favBtn = div.querySelector('.btn-item-fav');
+      if (favBtn) {
+        favBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleFavoriteTrack(track);
+          const nowFav = isFavoritedTrack(track);
+          favBtn.title = nowFav ? '取消收藏' : '收藏';
+          favBtn.setAttribute('aria-label', nowFav ? '取消收藏' : '收藏');
+          favBtn.classList.toggle('text-red-500', nowFav);
+          favBtn.classList.toggle('text-outline', !nowFav);
+          const icon = favBtn.querySelector('.material-symbols-outlined');
+          if (icon) {
+            icon.textContent = nowFav ? 'favorite' : 'favorite_border';
+            icon.classList.toggle('text-red-500', nowFav);
+            icon.classList.toggle('fill-1', nowFav);
+            icon.classList.toggle('text-outline', !nowFav);
+          }
+        });
+      }
+      const nextBtn = div.querySelector('.btn-item-next');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          playNextInQueue(track);
         });
       }
     }
@@ -1188,6 +1224,19 @@
     throw (lastError || new Error('未能解析到可用音频播放直链'));
   }
 
+  function syncQueueMirror() {
+    if (!window.AndroidBridge || typeof window.AndroidBridge.setQueueMirror !== 'function') return;
+    try {
+      window.AndroidBridge.setQueueMirror(JSON.stringify({
+        mode: state.playMode || 'sequence',
+        index: state.queueIndex,
+        tracks: Array.isArray(state.queue) ? state.queue : []
+      }));
+    } catch (e) {
+      console.warn('syncQueueMirror error:', e);
+    }
+  }
+
   // Save Queue Persistence
   function saveQueueToStorage() {
     try {
@@ -1195,6 +1244,58 @@
       localStorage.setItem('jelly_queue_index', String(state.queueIndex));
       localStorage.setItem('jelly_queue_title', state.queueTitle || '当前播放列表');
     } catch (e) {}
+    syncQueueMirror();
+  }
+
+  function buildTrackInfo(track, lyricTrackKey, lyricsTimeline = []) {
+    const artists = track.metadata?.artists?.join(' / ') || track.subtitle || '未知歌手';
+    const artwork = resolveTrackArtwork(track);
+    return {
+      id: track.ref?.id,
+      ref: track.ref,
+      subtitle: track.subtitle,
+      metadata: track.metadata,
+      title: track.title,
+      artist: artists,
+      coverUrl: artwork,
+      duration: track.metadata?.durationMs || 0,
+      isFavorite: isFavoritedTrack(track),
+      bluetoothLyrics: window.AuraPreferences.get().bluetoothLyrics,
+      lyricTrackKey,
+      lyricsTimeline: Array.isArray(lyricsTimeline) ? lyricsTimeline : []
+    };
+  }
+
+  async function prefetchUpcomingTracks(requestId, lyricTrackKey) {
+    if (state.playMode !== 'sequence') return;
+    if (!window.AndroidBridge || typeof window.AndroidBridge.prepareNextTrack !== 'function') return;
+    if (!window.MusicAPI || !window.MusicAPI.initialized) return;
+    if (!Array.isArray(state.queue) || state.queue.length <= 1) return;
+    if (requestId !== playRequestId || lyricTrackKey !== state.lyricTrackKey) return;
+
+    const currentIdx = queueTrackIndex(state.currentTrack);
+    if (currentIdx < 0) return;
+
+    const maxAhead = Math.min(2, state.queue.length - 1);
+    const seen = new Set();
+    for (let offset = 1; offset <= maxAhead; offset++) {
+      if (requestId !== playRequestId || lyricTrackKey !== state.lyricTrackKey || state.playMode !== 'sequence') return;
+      const nextIdx = (currentIdx + offset) % state.queue.length;
+      if (nextIdx === currentIdx || seen.has(nextIdx)) continue;
+      seen.add(nextIdx);
+      const upcoming = state.queue[nextIdx];
+      if (!upcoming) continue;
+      try {
+        const resolved = await resolveStreamWithFallback(upcoming, state.preferredQuality, upcoming.metadata?.qualities);
+        if (requestId !== playRequestId || lyricTrackKey !== state.lyricTrackKey || state.playMode !== 'sequence') return;
+        if (!resolved || !resolved.url) continue;
+        const upcomingKey = JSON.stringify([upcoming.ref?.providerId || '', upcoming.ref?.id || upcoming.title, `prefetched-${requestId}-${offset}`]);
+        const trackInfo = buildTrackInfo(upcoming, upcomingKey, []);
+        window.AndroidBridge.prepareNextTrack(resolved.url, JSON.stringify(trackInfo), lyricTrackKey);
+      } catch (err) {
+        console.warn('[APP] Prefetch upcoming track failed:', upcoming.title, err?.message || err);
+      }
+    }
   }
 
   function sameQueueTrack(a, b) {
@@ -1297,7 +1398,12 @@
   let resolvingPlayRequestId = 0;
   let pausedResolveRequestId = 0;
   let pendingNativeTrackKey = null;
-  async function playTrack(track, historyIndex = -1) {
+  let consecutiveNativeResolveCount = 0;
+  const MAX_NATIVE_RESOLVE_RETRIES = 3;
+  async function playTrack(track, historyIndex = -1, options = {}) {
+    if (!options.isAutoRecovery) {
+      consecutiveNativeResolveCount = 0;
+    }
     const requestId = ++playRequestId;
     resolvingPlayRequestId = requestId;
     if (pausedResolveRequestId === requestId) pausedResolveRequestId = 0;
@@ -1384,23 +1490,7 @@
       }
       syncAllQualityBadges();
 
-      const artists = track.metadata?.artists?.join(' / ') || track.subtitle || '未知歌手';
-      const artwork = resolveTrackArtwork(track);
-
-      const trackInfo = {
-        id: track.ref?.id,
-        ref: track.ref,
-        subtitle: track.subtitle,
-        metadata: track.metadata,
-        title: track.title,
-        artist: artists,
-        coverUrl: artwork,
-        duration: track.metadata?.durationMs || 0,
-        isFavorite: isCurrentFav(),
-        bluetoothLyrics: window.AuraPreferences.get().bluetoothLyrics,
-        lyricTrackKey,
-        lyricsTimeline: state.lyrics
-      };
+      const trackInfo = buildTrackInfo(track, lyricTrackKey, state.lyrics);
 
       if (window.AndroidBridge && typeof window.AndroidBridge.playMusic === 'function') {
         window.AndroidBridge.playMusic(resolved.url, JSON.stringify(trackInfo));
@@ -1425,6 +1515,9 @@
 
       // Add to history
       addToHistory(track);
+
+      // Prefetch upcoming tracks into native service for uninterrupted lockscreen/background playback
+      prefetchUpcomingTracks(requestId, lyricTrackKey);
 
       await lyricsTask;
 
@@ -1606,6 +1699,56 @@
     playTrack(state.queue[nextIdx]);
   }
 
+  // Insert track as next in queue without interrupting current playback
+  function playNextInQueue(track) {
+    if (!track) return;
+    if (!Array.isArray(state.queue) || state.queue.length === 0) {
+      resetQueuePlaybackHistory();
+      state.queue = [track];
+      state.queueIndex = 0;
+      if (!state.queueTitle) state.queueTitle = '当前播放列表';
+      saveQueueToStorage();
+      if (el.queueOverlay && !el.queueOverlay.classList.contains('translate-y-full')) {
+        renderQueueList();
+      }
+      toast('已加入播放队列');
+      return;
+    }
+
+    const currentIdxInQueue = state.currentTrack ? queueTrackIndex(state.currentTrack) : -1;
+    const anchorTrack = currentIdxInQueue >= 0
+      ? state.queue[currentIdxInQueue]
+      : (state.queueIndex >= 0 && state.queueIndex < state.queue.length ? state.queue[state.queueIndex] : null);
+
+    if (anchorTrack && sameQueueTrack(anchorTrack, track)) {
+      toast('这首歌正在播放');
+      return;
+    }
+
+    for (let i = state.queue.length - 1; i >= 0; i--) {
+      if (sameQueueTrack(state.queue[i], track)) {
+        state.queue.splice(i, 1);
+      }
+    }
+
+    let anchorIdx = anchorTrack ? queueTrackIndex(anchorTrack) : -1;
+    if (anchorIdx < 0) {
+      anchorIdx = Math.max(0, Math.min(state.queueIndex, state.queue.length - 1));
+    }
+    const insertIdx = state.queue.length === 0 ? 0 : anchorIdx + 1;
+    state.queue.splice(insertIdx, 0, track);
+    state.queueIndex = anchorIdx;
+    saveQueueToStorage();
+    if (el.queueOverlay && !el.queueOverlay.classList.contains('translate-y-full')) {
+      renderQueueList();
+    }
+    if (state.isPlaying && state.lyricTrackKey && state.playMode === 'sequence') {
+      prefetchUpcomingTracks(playRequestId, state.lyricTrackKey);
+    }
+    toast('将在下一首播放');
+  }
+  window.playNextInQueue = playNextInQueue;
+
   // Prev Track
   function playPrev() {
     if (state.queue.length === 0) return;
@@ -1652,6 +1795,10 @@
     document.querySelectorAll('#playModeDialog [data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === state.playMode)));
     updateQueuePlayModeUI();
     if (announce) toast({ sequence: '列表循环', loop: '单曲循环', shuffle: '随机播放' }[state.playMode]);
+    syncQueueMirror();
+    if (state.playMode === 'sequence' && state.isPlaying && state.lyricTrackKey) {
+      prefetchUpcomingTracks(playRequestId, state.lyricTrackKey);
+    }
   }
   function cyclePlayMode() {
     setPlayMode({ sequence: 'loop', loop: 'shuffle', shuffle: 'sequence' }[state.playMode]);
@@ -1857,7 +2004,7 @@
           fragment.appendChild(createTrackItem(track, () => {
             setQueue(currentPlaylistTracks, idx, info.title || '精选歌单');
             playTrack(track);
-          }));
+          }, { rowActions: true }));
         }
       });
       el.plDetailTracksList.appendChild(fragment);
@@ -3393,7 +3540,9 @@
   });
 
   window.onNativePlaybackStateChanged = function (isPlaying) {
-    if (!isPlaying && resolvingPlayRequestId > 0) {
+    if (isPlaying) {
+      consecutiveNativeResolveCount = 0;
+    } else if (resolvingPlayRequestId > 0) {
       pausedResolveRequestId = resolvingPlayRequestId;
     }
     updatePlayState(isPlaying);
@@ -3433,6 +3582,29 @@
     }
   };
 
+  window.onNativeResolveRequest = function (trackJson, reason) {
+    if (consecutiveNativeResolveCount >= MAX_NATIVE_RESOLVE_RETRIES) {
+      console.warn('[APP] Native resolve retry limit reached:', reason);
+      return;
+    }
+    let targetTrack = null;
+    try {
+      const parsed = typeof trackJson === 'string' ? JSON.parse(trackJson) : trackJson;
+      if (parsed) {
+        const idx = queueTrackIndex(parsed);
+        targetTrack = idx >= 0
+          ? state.queue[idx]
+          : (sameQueueTrack(state.currentTrack, parsed) ? state.currentTrack : parsed);
+      }
+    } catch (e) {
+      console.warn('[APP] Failed to parse native resolve request:', e);
+    }
+    if (!targetTrack) targetTrack = state.currentTrack;
+    if (!targetTrack) return;
+    consecutiveNativeResolveCount++;
+    playTrack(targetTrack, -1, { isAutoRecovery: true });
+  };
+
   window.onNativeFavoriteChanged = function (fav) {
     toggleFavoriteCurrentTrack(fav);
   };
@@ -3452,14 +3624,21 @@
 
   function syncPlaybackFromNative() {
     window.syncBluetoothLyricsPreference?.();
+    syncQueueMirror();
     if (window.AndroidBridge && typeof window.AndroidBridge.getPlaybackState === 'function') {
       try {
         const raw = window.AndroidBridge.getPlaybackState();
         const pb = JSON.parse(raw);
         // playMusic is posted to the Android main thread. Until it acknowledges
-        // this identity, focus/service callbacks may still describe the old song.
+        // this identity (or adopts the same queued track / autonomous advance),
+        // focus/service callbacks may still describe the old song.
         if (pendingNativeTrackKey) {
-          if (pb?.track?.lyricTrackKey !== pendingNativeTrackKey) return;
+          const exactKeyMatch = pb?.track?.lyricTrackKey === pendingNativeTrackKey;
+          const samePendingTrack = !!(pb?.isPlaying && pendingQueuePlayback?.track && sameQueueTrack(pendingQueuePlayback.track, pb.track));
+          const nativeAutonomous = !!(pb?.isPlaying && pb?.track && !sameQueueTrack(lastPlayedQueueTrack, pb.track) &&
+            typeof pb.track.lyricTrackKey === 'string' &&
+            (pb.track.lyricTrackKey.includes('"native-') || pb.track.lyricTrackKey.includes('"prefetched-')));
+          if (!exactKeyMatch && !samePendingTrack && !nativeAutonomous) return;
           pendingNativeTrackKey = null;
         }
         if (pb && pb.track) {
@@ -3468,11 +3647,24 @@
             state.currentTrack.ref?.providerId !== pb.track.ref?.providerId ||
             state.lyricTrackKey !== pb.track.lyricTrackKey;
           if (trackChanged) {
+            const adoptedRequestId = ++playRequestId;
+            resolvingPlayRequestId = 0;
+            pendingNativeTrackKey = null;
+            let confirmedPending = false;
+            if (pb.isPlaying && pendingQueuePlayback && sameQueueTrack(pendingQueuePlayback.track, pb.track)) {
+              pendingQueuePlayback.trackKey = pb.track.lyricTrackKey;
+              confirmQueuePlayback(pb.track.lyricTrackKey);
+              confirmedPending = true;
+            }
+            pendingQueuePlayback = null;
             ++lyricRequestId;
             state.queueIndex = queueTrackIndex(pb.track);
             state.currentTrack = state.queue[state.queueIndex] ||
               (sameQueueTrack(state.currentTrack, pb.track) ? state.currentTrack : pb.track);
             state.lyricTrackKey = pb.track.lyricTrackKey;
+            if (!confirmedPending && (adoptedRequestId === 1 || pb.isPlaying)) {
+              lastPlayedQueueTrack = state.currentTrack;
+            }
             const savedTimeline = Array.isArray(pb.track.lyricsTimeline) ? pb.track.lyricsTimeline : [];
             state.lyrics = savedTimeline.map(line => ({ ...line, text: cleanLyricText(line.text) }));
             if (state.lyricTrackKey && state.lyrics.some((line, index) => line.text !== savedTimeline[index].text)) {
@@ -3497,6 +3689,9 @@
             saveQueueToStorage();
             localStorage.setItem('jelly_current_track', JSON.stringify(state.currentTrack));
             if (!el.queueOverlay.classList.contains('translate-y-full')) renderQueueList();
+            if (pb.isPlaying && state.lyricTrackKey) {
+              prefetchUpcomingTracks(adoptedRequestId, state.lyricTrackKey);
+            }
           } else if (state.currentTrack && state.lyrics.length === 0 && lyricsLoadState === 'idle') {
             ensureCurrentTrackLyrics();
           }
@@ -3738,22 +3933,7 @@
             updateFullPlayer(state.currentTrack);
             updateMiniPlayer(state.currentTrack);
 
-            const artists = state.currentTrack.metadata?.artists?.join(' / ') || state.currentTrack.subtitle || '未知歌手';
-            const artwork = resolveTrackArtwork(state.currentTrack);
-            const trackInfo = {
-              id: state.currentTrack.ref?.id,
-              ref: state.currentTrack.ref,
-              subtitle: state.currentTrack.subtitle,
-              metadata: state.currentTrack.metadata,
-              title: state.currentTrack.title,
-              artist: artists,
-              coverUrl: artwork,
-              duration: state.currentTrack.metadata?.durationMs || 0,
-              isFavorite: isCurrentFav(),
-              bluetoothLyrics: window.AuraPreferences.get().bluetoothLyrics,
-              lyricTrackKey: qualityTrackKey,
-              lyricsTimeline: state.lyrics
-            };
+            const trackInfo = buildTrackInfo(state.currentTrack, qualityTrackKey, state.lyrics);
             if (window.AndroidBridge && typeof window.AndroidBridge.playMusic === 'function') {
               window.AndroidBridge.playMusic(resolved.url, JSON.stringify(trackInfo));
             }
@@ -4300,7 +4480,7 @@
   }
 
   function getInstalledAppVersion() {
-    const fallbackVersion = '1.4.2';
+    const fallbackVersion = '1.4.3';
     try {
       if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersion === 'function') {
         const info = JSON.parse(window.AndroidBridge.getAppVersion());
@@ -6120,6 +6300,20 @@
     }
   }
 
+  function showSectionRetry(container, label) {
+    if (!container) return;
+    container.innerHTML = '';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'empty-state discover-retry-btn w-full py-4 px-3 rounded-2xl text-[13px] text-on-surface-variant flex items-center justify-center gap-1.5 cursor-pointer active-squish';
+    btn.innerHTML = `<span class="material-symbols-outlined text-[16px]">refresh</span><span>${escapeHtml(label)}加载失败，点击重试</span>`;
+    btn.addEventListener('click', () => {
+      btn.disabled = true;
+      loadDiscoverContent();
+    });
+    container.appendChild(btn);
+  }
+
   async function loadDiscoverContent() {
     if (!window.MusicAPI || !window.MusicAPI.initialized) {
       syncPluginUI();
@@ -6131,12 +6325,18 @@
     // 1. Load personalized daily recommendations (30 tracks)
     generateDailyRecommendations();
 
-    // 2. Load hot ranking songs
-    try {
-      const res = await window.MusicAPI.search('热门', 'tx', 1, 8);
-      if (res && res.items && el.discoverRankList) {
+    // 2. Load hot ranking songs independently
+    async function loadRanks() {
+      if (!el.discoverRankList) return;
+      try {
+        const res = await window.MusicAPI.search('热门', 'tx', 1, 8);
+        const items = Array.isArray(res?.items) ? res.items : [];
+        if (items.length === 0) {
+          showSectionRetry(el.discoverRankList, '热歌榜');
+          return;
+        }
         el.discoverRankList.innerHTML = '';
-        res.items.slice(0, 5).forEach((track, idx) => {
+        items.slice(0, 5).forEach((track, idx) => {
           const div = document.createElement('div');
           div.className = 'discover-track rank-track active-squish';
           div.setAttribute('role', 'button');
@@ -6153,21 +6353,27 @@
             <span class="material-symbols-outlined discover-track-play" aria-hidden="true">play_arrow</span>
           `;
           div.addEventListener('click', () => {
-            setQueue(res.items, idx, '全网热歌榜单');
+            setQueue(items, idx, '全网热歌榜单');
             playTrack(track);
           });
           el.discoverRankList.appendChild(div);
         });
+      } catch (e) {
+        console.error('Discover error:', e);
+        showSectionRetry(el.discoverRankList, '热歌榜');
       }
-    } catch (e) {
-      console.error('Discover error:', e);
     }
 
-    // 3. Load Discover Playlists
-    try {
-      const plRes = await window.MusicAPI.getPlaylists('tx', 1, 6);
-      const plItems = plRes?.items || [];
-      if (plItems.length > 0 && el.discoverPlaylists) {
+    // 3. Load Discover Playlists independently
+    async function loadPlaylists() {
+      if (!el.discoverPlaylists) return;
+      try {
+        const plRes = await window.MusicAPI.getPlaylists('tx', 1, 6);
+        const plItems = Array.isArray(plRes?.items) ? plRes.items : [];
+        if (plItems.length === 0) {
+          showSectionRetry(el.discoverPlaylists, '推荐歌单');
+          return;
+        }
         el.discoverPlaylists.innerHTML = '';
         plItems.slice(0, 6).forEach(pl => {
           const card = createPlaylistCard(pl, () => {
@@ -6180,10 +6386,13 @@
           });
           el.discoverPlaylists.appendChild(card);
         });
+      } catch (e) {
+        console.error('Discover playlists error:', e);
+        showSectionRetry(el.discoverPlaylists, '推荐歌单');
       }
-    } catch (e) {
-      console.error('Discover playlists error:', e);
     }
+
+    await Promise.allSettled([loadRanks(), loadPlaylists()]);
   }
   window.loadDiscoverContent = loadDiscoverContent;
   document.getElementById('btnRefreshRanks').addEventListener('click', async e => {

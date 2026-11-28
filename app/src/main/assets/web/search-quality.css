@@ -89,8 +89,12 @@
   filter: blur(28px) saturate(165%) brightness(0.74);
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1.16);
-  will-change: opacity;
   backface-visibility: hidden;
+}
+.player-artwork-layer.is-preblurred {
+  inset: 0;
+  filter: saturate(165%) brightness(0.74);
+  transform: translate3d(0, 0, 0) scale(1.03);
 }
 .player-artwork-backdrop::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;

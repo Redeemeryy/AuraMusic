@@ -63,6 +63,20 @@ class WebAppInterface(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun setQueueMirror(queueJson: String) {
+        mainHandler.post {
+            activity.musicService?.setQueueMirror(queueJson)
+        }
+    }
+
+    @JavascriptInterface
+    fun prepareNextTrack(url: String, trackJson: String, forLyricTrackKey: String) {
+        mainHandler.post {
+            activity.musicService?.prepareNextTrack(url, trackJson, forLyricTrackKey)
+        }
+    }
+
+    @JavascriptInterface
     fun pauseMusic() {
         mainHandler.post {
             activity.musicService?.pause()
